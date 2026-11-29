@@ -2,7 +2,7 @@
 
 The Arch and Void recipes build the release tag pinned in each recipe and use
 the top-level `make install` target. Both currently target
-[`v0.9.0`](https://github.com/dani-77/spitfire/releases/tag/v0.9.0).
+[`v0.9.1`](https://github.com/dani-77/spitfire/releases/tag/v0.9.1).
 
 ## Arch Linux
 
