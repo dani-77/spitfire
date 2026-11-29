@@ -16,6 +16,19 @@ spitfire.anim = { enabled = true, duration = 150 } -- pop-in on open, tween on r
 -- `blur = true` rule below.
 -- spitfire.blur = { radius = 20 }
 
+-- Drop shadows behind windows, shaped by spitfire.border.radius. Colors
+-- take #RRGGBBAA. floating overrides fields for floating windows, and
+-- layers adds shadows under layer-shell surfaces (panels, popups) by
+-- namespace. Layer-shell clients that ask for blur behind them
+-- (ext-background-effect-v1) get the wallpaper blurred by spitfire.blur's
+-- radius.
+-- spitfire.shadow = {
+--   enable = true, softness = 30, spread = 5, offset = { x = 0, y = 5 },
+--   color = "#00000070", inactive = "#00000038",
+--   floating = { softness = 55, offset = { x = 0, y = 20 } },
+--   layers = { { namespace = "my-panel", radius = 12 } },
+-- }
+
 -- Inputs ---------------------------------------------------------------
 -- Empty string = let xkbcommon pick its own default ("us" in practice).
 -- repeat_delay (ms) / repeat_rate (repeats/sec) — if typing ever feels

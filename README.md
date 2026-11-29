@@ -34,13 +34,25 @@ the window manager.
 - **Built-in status bar** — the example config enables the workspace list, active
   layout, CPU/RAM, battery, network, clock and date. Set `spitfire.bar.enable` to
   `false` in the example config to use your own bar.
-- **Window borders and gaps**, colored however you like — with optional rounded
-  corners.
+- **Window borders and gaps**, colored however you like (`#RRGGBBAA` for a
+  translucent border) — with optional rounded corners, which clip the window's own
+  content too, so no square corner shows outside the border.
+- **Drop shadows** — soft shadows behind windows (focused, unfocused and floating ones
+  can differ) and, by namespace, under layer-shell panels and popups, via
+  `spitfire.shadow`.
 - **Blur-behind for translucent windows** — a terminal with real opacity set
   (alacritty's `window.opacity`, kitty's `background_opacity`, foot's `alpha`) shows a
   frosted-glass blur of whatever's behind it instead of the sharp original, via
   `spitfire.rule({ app_id = "...", blur = true })` and one global strength knob,
-  `spitfire.blur = { radius = n }`.
+  `spitfire.blur = { radius = n }`. Panels and popups (layer-shell clients such as
+  a Quickshell shell) can ask for frosted glass behind them through
+  `ext-background-effect-v1`; they get the wallpaper blurred, cached so it costs
+  nothing while the screen is idle.
+- **Docks and taskbars work** — `wlr-foreign-toplevel-management` lets them list every
+  window, focus it (switching workspace if needed), minimize, restore and close it;
+  `spitfirectl list-windows` lists every window as JSON, and `spitfirectl overview`
+  toggles the overview. [pmMac](https://github.com/d77void/pmMac) runs on spitfire
+  this way.
 - **Window animations** — a quick scale-in ("pop") when a window opens, a smooth tween
   whenever the tiling layout moves or resizes it, and a slide when you switch
   workspaces. Configurable via `spitfire.anim` in `config.lua`.
@@ -237,6 +249,15 @@ spitfire.keyboard = {
   -- repeating randomly".
   repeat_delay = 600,
   repeat_rate = 25,
+}
+
+-- Drop shadows (off by default). floating overrides fields for floating
+-- windows; layers adds shadows under layer-shell surfaces by namespace.
+spitfire.shadow = {
+  enable = true, softness = 30, spread = 5, offset = { x = 0, y = 5 },
+  color = "#00000070", inactive = "#00000038",
+  -- floating = { softness = 55, offset = { x = 0, y = 20 } },
+  -- layers = { { namespace = "my-panel", radius = 12 } },
 }
 
 -- The built-in bar (enabled in the example config)
