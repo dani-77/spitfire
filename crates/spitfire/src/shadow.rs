@@ -42,8 +42,10 @@ pub struct ShadowPieces {
     rect: Rectangle<i32, Logical>,
     /// The fully covered middle's color (premultiplied).
     color: Color32F,
-    /// What casts the shadow, in output logical coordinates.
+    /// What casts the shadow, in output logical coordinates, and its
+    /// corner radius.
     caster: Rectangle<i32, Logical>,
+    caster_radius: i32,
 }
 
 type TileKey = (i32, i32, u32);
@@ -119,6 +121,7 @@ impl ShadowCache {
             rect,
             color: color32,
             caster: geometry,
+            caster_radius: (radius - spread).max(0),
         })
     }
 }
@@ -194,11 +197,10 @@ fn build_tile(radius: i32, softness: i32, color: Color32F) -> (Vec<u8>, i32, i32
 }
 
 /// The render elements for `pieces`, in no particular order among
-/// themselves (they don't overlap). The fully covered middle is drawn only
-/// where the offset moves it out from behind the caster, as Niri does, so
-/// translucent windows and panels don't show a dark shadow through them;
-/// `rects` provides its solid buffer, as for borders, and without it the
-/// middle is never drawn.
+/// themselves (they don't overlap). Only the parts outside the caster are
+/// drawn, as Niri does, so translucent windows and panels don't show a
+/// dark shadow through them. `rects` provides the fully covered middle's
+/// solid buffer, as for borders; without it the middle is never drawn.
 pub fn shadow_elements<R>(
     pieces: &ShadowPieces,
     output_scale: Scale<f64>,
@@ -278,39 +280,92 @@ where
         ));
     }
 
+    // Nothing is drawn behind the caster itself, as with Niri's
+    // shadows: a translucent window or panel would show it through. Only
+    // outside its rounded corners, where the caster is transparent, does
+    // the shadow reach inside its rectangle: one strip per row follows the
+    // arc there.
+    let r = pieces
+        .caster_radius
+        .min(pieces.caster.size.w / 2)
+        .min(pieces.caster.size.h / 2);
+    let cr = pieces.caster;
+    let mut corner_strips: Vec<Rectangle<i32, Logical>> = Vec::new();
+    for y in 0..r {
+        // How far the arc is from the caster's side on this row.
+        let dy = r as f64 - y as f64 - 0.5;
+        let w = (r as f64 - (r as f64 * r as f64 - dy * dy).max(0.0).sqrt()).round() as i32;
+        if w <= 0 {
+            continue;
+        }
+        let top = cr.loc.y + y;
+        let bottom = cr.loc.y + cr.size.h - 1 - y;
+        let left = cr.loc.x;
+        let right = cr.loc.x + cr.size.w - w;
+        for (x, y) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
+            corner_strips.push(Rectangle::new((x, y).into(), (w, 1).into()));
+        }
+    }
+    let outside = |dst: Rectangle<i32, Logical>| -> Vec<Rectangle<i32, Logical>> {
+        let mut parts: Vec<Rectangle<i32, Logical>> = dst
+            .subtract_rect(cr)
+            .into_iter()
+            .filter(|part| part.size.w > 0 && part.size.h > 0)
+            .collect();
+        parts.extend(
+            corner_strips
+                .iter()
+                .filter_map(|strip| strip.intersection(dst)),
+        );
+        parts
+    };
+
     let mut elements = Vec::with_capacity(slices.len() + 1);
     for (src, dst) in slices {
-        let loc: Point<f64, Physical> = dst.loc.to_f64().to_physical(output_scale);
-        if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
-            renderer,
-            loc,
-            &pieces.tile,
-            None,
-            Some(src),
-            Some(dst.size),
-            Kind::Unspecified,
-        ) {
-            elements.push(CustomRenderElements::CornerMask(element));
+        let fx = src.size.w / dst.size.w.max(1) as f64;
+        let fy = src.size.h / dst.size.h.max(1) as f64;
+        for part in outside(dst) {
+            let part_src: Rectangle<f64, Logical> = Rectangle::new(
+                (
+                    src.loc.x + (part.loc.x - dst.loc.x) as f64 * fx,
+                    src.loc.y + (part.loc.y - dst.loc.y) as f64 * fy,
+                )
+                    .into(),
+                (part.size.w as f64 * fx, part.size.h as f64 * fy).into(),
+            );
+            let loc: Point<f64, Physical> = part.loc.to_f64().to_physical(output_scale);
+            if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                loc,
+                &pieces.tile,
+                None,
+                Some(part_src),
+                Some(part.size),
+                Kind::Unspecified,
+            ) {
+                elements.push(CustomRenderElements::CornerMask(element));
+            }
         }
     }
     let middle: Rectangle<i32, Logical> = Rectangle::new(
         (rect.loc.x + c, rect.loc.y + c).into(),
         (inner_w, inner_h).into(),
     );
-    let hidden = pieces.caster.contains_rect(middle);
-    if let (Some(rects), true, false) = (rects, inner_w > 0 && inner_h > 0, hidden) {
-        let buffer = rects.next(middle.size, pieces.color);
-        let loc: Point<i32, Physical> =
-            middle.loc.to_f64().to_physical(output_scale).to_i32_round();
-        elements.push(CustomRenderElements::Solid(
-            smithay::backend::renderer::element::solid::SolidColorRenderElement::from_buffer(
-                buffer,
-                loc,
-                output_scale,
-                1.0,
-                Kind::Unspecified,
-            ),
-        ));
+    if let (Some(rects), true) = (rects, inner_w > 0 && inner_h > 0) {
+        for part in outside(middle) {
+            let buffer = rects.next(part.size, pieces.color);
+            let loc: Point<i32, Physical> =
+                part.loc.to_f64().to_physical(output_scale).to_i32_round();
+            elements.push(CustomRenderElements::Solid(
+                smithay::backend::renderer::element::solid::SolidColorRenderElement::from_buffer(
+                    buffer,
+                    loc,
+                    output_scale,
+                    1.0,
+                    Kind::Unspecified,
+                ),
+            ));
+        }
     }
     elements
 }
