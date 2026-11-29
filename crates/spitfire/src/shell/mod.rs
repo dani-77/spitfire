@@ -194,6 +194,22 @@ impl<BackendData: Backend> CompositorHandler for SpitfireState<BackendData> {
             while let Some(parent) = get_parent(&root) {
                 root = parent;
             }
+            // A wallpaper (background-band layer surface) changed: layer
+            // blur has to be recomputed from it. See `crate::blur`.
+            let background = self.space.outputs().any(|output| {
+                layer_map_for_output(output)
+                    .layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
+                    .is_some_and(|layer| {
+                        matches!(
+                            layer.layer(),
+                            smithay::wayland::shell::wlr_layer::Layer::Background
+                                | smithay::wayland::shell::wlr_layer::Layer::Bottom
+                        )
+                    })
+            });
+            if background {
+                self.backdrop_generation = self.backdrop_generation.wrapping_add(1);
+            }
             if let Some(window) = self.window_for_surface(&root) {
                 window.0.on_commit();
 
@@ -406,6 +422,8 @@ impl<BackendData: Backend> WlrLayerShellHandler for SpitfireState<BackendData> {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
+        // Might have been the wallpaper: re-blur layer backdrops.
+        self.backdrop_generation = self.backdrop_generation.wrapping_add(1);
         if let Some((mut map, layer)) = self.space.outputs().find_map(|o| {
             let map = layer_map_for_output(o);
             let layer = map

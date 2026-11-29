@@ -214,6 +214,12 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// taskbar list, activate, minimize and close windows. See
     /// `crate::wlr_foreign_toplevel`.
     pub wlr_foreign_toplevel_state: crate::wlr_foreign_toplevel::WlrForeignToplevelState,
+    /// `ext-background-effect-v1` — blur behind layer-shell surfaces that
+    /// ask for it. See `crate::ext_background_effect` and `crate::blur`.
+    pub background_effect_state: smithay::wayland::background_effect::BackgroundEffectState,
+    /// Bumped whenever a background-band layer surface (a wallpaper)
+    /// commits, so `crate::blur::LayerBlurCache` knows to re-blur it.
+    pub backdrop_generation: u64,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
     /// compiled once, lazily, and reused every frame after. See
     /// `crate::blur`.
@@ -922,6 +928,8 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         let ext_workspace_state = crate::ext_workspace::ExtWorkspaceState::new::<Self>(&dh);
         let screencopy_state = crate::screencopy::ScreencopyState::new::<Self>(&dh);
         let ext_screencopy_state = crate::ext_screencopy::ExtScreencopyState::new::<Self>(&dh);
+        let background_effect_state =
+            smithay::wayland::background_effect::BackgroundEffectState::new::<Self>(&dh);
         let wlr_foreign_toplevel_state =
             crate::wlr_foreign_toplevel::WlrForeignToplevelState::new::<Self>(&dh);
         let foreign_toplevel_list_state =
@@ -941,6 +949,8 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             foreign_toplevel_list_state,
             foreign_toplevel_handles: Vec::new(),
             wlr_foreign_toplevel_state,
+            background_effect_state,
+            backdrop_generation: 0,
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,
             socket_name,

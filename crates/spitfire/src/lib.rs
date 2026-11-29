@@ -10,6 +10,7 @@ pub mod blur;
 #[cfg(any(feature = "xwayland", feature = "udev"))]
 pub mod cursor;
 pub mod drawing;
+pub mod ext_background_effect;
 pub mod ext_screencopy;
 pub mod ext_workspace;
 pub mod focus;

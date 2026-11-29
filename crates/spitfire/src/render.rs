@@ -243,13 +243,16 @@ impl RectCache {
     }
 }
 
-/// Converts a `0xRRGGBB` color (as parsed from `spitfire.border.active`/
-/// `.inactive` in `config.lua`) into the renderer's `Color32F`.
+/// Converts a config color (as parsed from `spitfire.border.active`/
+/// `.inactive` in `config.lua`: `0xTTRRGGBB`, the high byte being
+/// transparency, so a plain `0xRRGGBB` is opaque) into the renderer's
+/// premultiplied `Color32F`.
 pub fn hex_to_color32f(hex: u32) -> Color32F {
+    let a = 1.0 - ((hex >> 24) & 0xff) as f32 / 255.0;
     let r = ((hex >> 16) & 0xff) as f32 / 255.0;
     let g = ((hex >> 8) & 0xff) as f32 / 255.0;
     let b = (hex & 0xff) as f32 / 255.0;
-    Color32F::new(r, g, b, 1.0)
+    Color32F::new(r * a, g * a, b * a, a)
 }
 
 /// A window's current on-screen geometry plus whether it's the focused one
@@ -363,7 +366,9 @@ fn corner_mask_bgra(
             bytes[i] = (color.b() * alpha * 255.0).round() as u8;
             bytes[i + 1] = (color.g() * alpha * 255.0).round() as u8;
             bytes[i + 2] = (color.r() * alpha * 255.0).round() as u8;
-            bytes[i + 3] = (alpha * 255.0).round() as u8;
+            // `color` is premultiplied, so its RGB already carries its
+            // own alpha; only the alpha channel needs it applied here.
+            bytes[i + 3] = (color.a() * alpha * 255.0).round() as u8;
         }
     }
     bytes
@@ -721,7 +726,7 @@ pub(crate) fn overview_elements<R>(
 )
 where
     R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + 'static,
+    R::TextureId: Send + Clone + 'static,
 {
     let scale: Scale<f64> = output.current_scale().fractional_scale().into();
     let mut elements: Vec<_> = custom_elements
@@ -733,6 +738,7 @@ where
         output,
         scale,
         &[Layer::Top, Layer::Overlay],
+        &[],
     ));
 
     let mut render_preview = |preview: &crate::overview::PreviewWindow, clip| {
@@ -809,6 +815,7 @@ where
         output,
         scale,
         &[Layer::Bottom, Layer::Background],
+        &[],
     ));
     (elements, CLEAR_COLOR_FULLSCREEN)
 }
@@ -837,37 +844,57 @@ where
 /// wallpaper. Never caught in nested-`--winit` testing because that
 /// environment never had a background layer-shell client running to expose
 /// it.
-fn layer_shell_elements<R>(
+pub(crate) fn layer_shell_elements<R>(
     renderer: &mut R,
     output: &Output,
     output_scale: Scale<f64>,
     bands: &[Layer],
+    blur_backdrops: &[crate::blur::BlurBackdrop],
 ) -> Vec<OutputRenderElements<R, WindowRenderElement<R>>>
 where
     R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + 'static,
+    R::TextureId: Send + Clone + 'static,
 {
     let layer_map = layer_map_for_output(output);
-    layer_map
+    let mut elements = Vec::new();
+    for surface in layer_map
         .layers()
         .rev()
         .filter(|surface| bands.contains(&surface.layer()))
-        .filter_map(|surface| {
-            layer_map
-                .layer_geometry(surface)
-                .map(|geo| (geo.loc, surface))
-        })
-        .flat_map(|(loc, surface)| {
+    {
+        let Some(geo) = layer_map.layer_geometry(surface) else {
+            continue;
+        };
+        elements.extend(
             AsRenderElements::<R>::render_elements::<WaylandSurfaceRenderElement<R>>(
                 surface,
                 renderer,
-                loc.to_physical_precise_round(output_scale),
+                geo.loc.to_physical_precise_round(output_scale),
                 output_scale,
                 1.0,
             )
-        })
-        .map(|e| OutputRenderElements::from(SpaceRenderElements::Surface(e)))
-        .collect()
+            .into_iter()
+            .map(|e| OutputRenderElements::from(SpaceRenderElements::Surface(e))),
+        );
+        // ext-background-effect-v1 blur (see `crate::blur`'s layer
+        // section): pushed right after the surface's own elements, so in
+        // this front-to-back order it lands just behind them.
+        let target = crate::blur::BlurTarget::Layer(surface.wl_surface().clone());
+        if let Some(b) = blur_backdrops.iter().find(|b| b.target == target) {
+            if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
+                renderer,
+                b.physical_loc.to_f64(),
+                &b.buffer,
+                None,
+                None,
+                Some(b.logical_size),
+                Kind::Unspecified,
+            ) {
+                elements.push(OutputRenderElements::Blur(element));
+            }
+        }
+    }
+    elements
 }
 
 /// A line-for-line copy of smithay's own `constrain_space_element` chain
@@ -1223,6 +1250,7 @@ where
                 output,
                 output_scale,
                 &[Layer::Top, Layer::Overlay],
+                blur_backdrops,
             ));
 
             let output_geo = space.output_geometry(output).unwrap_or_default();
@@ -1323,7 +1351,9 @@ where
                 // in front of whatever the next iteration down the stack
                 // pushes. See `crate::blur`'s doc comment for how `buffer`
                 // got built.
-                if let Some(b) = blur_backdrops.iter().find(|b| &b.window == window) {
+                if let Some(b) = blur_backdrops.iter().find(
+                    |b| matches!(&b.target, crate::blur::BlurTarget::Window(w) if w == window),
+                ) {
                     if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
                         renderer,
                         b.physical_loc.to_f64(),
@@ -1346,6 +1376,7 @@ where
                 output,
                 output_scale,
                 &[Layer::Bottom, Layer::Background],
+                &[],
             ));
         }
         // Unconditional regardless of which branch above ran — even a frame

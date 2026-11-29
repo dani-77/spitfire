@@ -109,9 +109,15 @@ use smithay::{
             Bind, Color32F, ImportAll, ImportMem, Offscreen, Renderer,
         },
     },
-    desktop::space::Space,
+    desktop::{layer_map_for_output, space::Space},
     output::Output,
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Buffer as BufferCoord, IsAlive, Physical, Rectangle, Scale, Size, Transform},
+    wayland::{
+        background_effect::BackgroundEffectSurfaceCachedState,
+        compositor::{with_states, RectangleKind, RegionAttributes},
+        shell::wlr_layer::Layer,
+    },
 };
 
 use crate::{
@@ -210,10 +216,20 @@ fn ensure_program<'a>(
 /// double-apply the output scale on top of pixels that already have it
 /// baked in.
 pub struct BlurBackdrop {
-    pub window: WindowElement,
+    pub target: BlurTarget,
     pub buffer: MemoryRenderBuffer,
     pub physical_loc: smithay::utils::Point<i32, Physical>,
     pub logical_size: Size<i32, smithay::utils::Logical>,
+}
+
+/// What a [`BlurBackdrop`] is drawn behind: a window with a
+/// `spitfire.rule({ blur = true })`, or a layer-shell surface that asked
+/// for blur through `ext-background-effect-v1` (see the layer section at
+/// the end of this module).
+#[derive(Debug, Clone, PartialEq)]
+pub enum BlurTarget {
+    Window(WindowElement),
+    Layer(WlSurface),
 }
 
 /// Which of `output`'s windows currently need a blur backdrop this frame —
@@ -383,13 +399,20 @@ pub fn blur_backdrops(
             continue;
         }
 
-        let Some(buffer) = blur_one(gles, &program, backdrop, backdrop_size, clipped, radius)
-        else {
+        let Some(bytes) = blur_one(gles, &program, backdrop, backdrop_size, clipped, radius) else {
             continue;
         };
+        let buffer = MemoryRenderBuffer::from_slice(
+            &bytes,
+            Fourcc::Argb8888,
+            (clipped.size.w, clipped.size.h),
+            1,
+            Transform::Normal,
+            None,
+        );
 
         results.push(BlurBackdrop {
-            window: window.clone(),
+            target: BlurTarget::Window(window.clone()),
             buffer,
             physical_loc: clipped.loc,
             logical_size: clipped.size.to_f64().to_logical(scale).to_i32_round(),
@@ -409,7 +432,7 @@ fn blur_one(
     backdrop_size: Size<i32, Physical>,
     clipped: Rectangle<i32, Physical>,
     radius: i32,
-) -> Option<MemoryRenderBuffer> {
+) -> Option<Vec<u8>> {
     use smithay::backend::renderer::{ExportMem, Frame};
 
     let size = clipped.size;
@@ -486,14 +509,240 @@ fn blur_one(
     let mapping = gles
         .copy_framebuffer(&target, region, Fourcc::Argb8888)
         .ok()?;
-    let bytes = gles.map_texture(&mapping).ok()?.to_vec();
+    Some(gles.map_texture(&mapping).ok()?.to_vec())
+}
 
-    Some(MemoryRenderBuffer::from_slice(
-        &bytes,
-        Fourcc::Argb8888,
-        (size.w, size.h),
-        1,
-        Transform::Normal,
-        None,
-    ))
+// ── Layer-shell blur (`ext-background-effect-v1`) ─────────────────────────
+//
+// pmMac's bar, dock and panels ask for blur behind them through
+// `ext-background-effect-v1`, and they stay on screen all the time. The
+// window pipeline above re-renders and re-blurs the whole output every
+// frame a blurred window is visible, which for an always-visible panel
+// would mean never going idle. Layer surfaces instead get "x-ray" blur:
+// the output's background band (`Layer::Background`/`Layer::Bottom`, where
+// the wallpaper lives) is blurred once and cached per output, and each
+// surface shows the part of that cached picture under its blur region.
+// The cache is rebuilt only when a background-band surface commits
+// (`SpitfireState::backdrop_generation`), the output changes size, or the
+// blur radius changes; a surface's own cut-out is rebuilt only when it
+// moves or changes its region. Windows never show through, the same
+// trade-off Niri's x-ray blur makes.
+
+/// One layer surface that wants blur this frame: the surface, its
+/// output-relative logical geometry, and its blur region (surface-local).
+pub struct BlurredLayer {
+    surface: WlSurface,
+    geometry: Rectangle<i32, smithay::utils::Logical>,
+    region: RegionAttributes,
+}
+
+/// The upper-band layer surfaces on `output` with a non-empty blur region.
+/// Cheap; empty unless something asked for blur.
+pub fn blurred_layers(output: &Output) -> Vec<BlurredLayer> {
+    let map = layer_map_for_output(output);
+    map.layers()
+        .filter(|layer| matches!(layer.layer(), Layer::Top | Layer::Overlay))
+        .filter_map(|layer| {
+            let surface = layer.wl_surface().clone();
+            let region = with_states(&surface, |states| {
+                states
+                    .cached_state
+                    .get::<BackgroundEffectSurfaceCachedState>()
+                    .current()
+                    .blur_region
+                    .clone()
+            })?;
+            region
+                .rects
+                .iter()
+                .any(|(kind, _)| matches!(kind, RectangleKind::Add))
+                .then_some(())?;
+            Some(BlurredLayer {
+                surface,
+                geometry: map.layer_geometry(layer)?,
+                region,
+            })
+        })
+        .collect()
+}
+
+struct LayerCutout {
+    surface: WlSurface,
+    geometry: Rectangle<i32, smithay::utils::Logical>,
+    rects: Vec<(bool, Rectangle<i32, smithay::utils::Logical>)>,
+    physical_loc: smithay::utils::Point<i32, Physical>,
+    logical_size: Size<i32, smithay::utils::Logical>,
+    buffer: MemoryRenderBuffer,
+}
+
+/// Per-output cache for layer blur, kept in the output's user data.
+#[derive(Default)]
+pub struct LayerBlurCache {
+    key: Option<(u64, Size<i32, Physical>, i32, u64)>,
+    blurred: Vec<u8>,
+    size: Size<i32, Physical>,
+    cutouts: Vec<LayerCutout>,
+}
+
+impl LayerBlurCache {
+    /// Whether the blurred background must be rebuilt before
+    /// [`LayerBlurCache::backdrops`] can be used.
+    pub fn is_stale(&self, generation: u64, output: &Output, radius: i32) -> bool {
+        self.key != layer_cache_key(generation, output, radius)
+    }
+
+    /// Replaces the blurred background with `backdrop` (the output's
+    /// background band, rendered by the caller), blurred by `radius`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn rebuild(
+        &mut self,
+        gles: &mut GlesRenderer,
+        state: &mut BlurState,
+        backdrop: &GlesTexture,
+        backdrop_size: Size<i32, Physical>,
+        generation: u64,
+        output: &Output,
+        radius: i32,
+    ) {
+        self.key = layer_cache_key(generation, output, radius);
+        self.cutouts.clear();
+        self.blurred.clear();
+        self.size = backdrop_size;
+        let Ok(program) = ensure_program(gles, state).cloned() else {
+            return;
+        };
+        if let Some(bytes) = blur_one(
+            gles,
+            &program,
+            backdrop,
+            backdrop_size,
+            Rectangle::from_size(backdrop_size),
+            radius,
+        ) {
+            self.blurred = bytes;
+        }
+    }
+
+    /// One backdrop per layer in `layers`, cut out of the cached blurred
+    /// background and masked to the layer's blur region. Unchanged
+    /// cut-outs are reused, so their render elements keep their identity
+    /// and cause no damage.
+    pub fn backdrops(&mut self, layers: &[BlurredLayer], scale: Scale<f64>) -> Vec<BlurBackdrop> {
+        let stride = self.size.w as usize * 4;
+        if self.blurred.len() != stride * self.size.h as usize {
+            return Vec::new();
+        }
+        self.cutouts
+            .retain(|c| layers.iter().any(|l| l.surface == c.surface));
+        let bounds: Rectangle<i32, Physical> = Rectangle::from_size(self.size);
+        let mut backdrops = Vec::with_capacity(layers.len());
+        for layer in layers {
+            let index = self.cutouts.iter().position(|c| c.surface == layer.surface);
+            let fresh = index.is_some_and(|i| {
+                let c = &self.cutouts[i];
+                c.geometry == layer.geometry && c.rects == region_key(&layer.region)
+            });
+            let index = if fresh {
+                index.unwrap()
+            } else {
+                if let Some(i) = index {
+                    self.cutouts.remove(i);
+                }
+                let Some(cutout) = self.cut(layer, scale, bounds, stride) else {
+                    continue;
+                };
+                self.cutouts.push(cutout);
+                self.cutouts.len() - 1
+            };
+            let c = &self.cutouts[index];
+            backdrops.push(BlurBackdrop {
+                target: BlurTarget::Layer(c.surface.clone()),
+                buffer: c.buffer.clone(),
+                physical_loc: c.physical_loc,
+                logical_size: c.logical_size,
+            });
+        }
+        backdrops
+    }
+
+    fn cut(
+        &self,
+        layer: &BlurredLayer,
+        scale: Scale<f64>,
+        bounds: Rectangle<i32, Physical>,
+        stride: usize,
+    ) -> Option<LayerCutout> {
+        // Bounding box of the region's added rectangles, in output
+        // logical coordinates.
+        let added = layer
+            .region
+            .rects
+            .iter()
+            .filter(|(kind, _)| matches!(kind, RectangleKind::Add))
+            .map(|(_, rect)| *rect);
+        let local = added.reduce(|a, b| a.merge(b))?;
+        let logical = Rectangle::new(local.loc + layer.geometry.loc, local.size);
+        let rect = logical
+            .to_physical_precise_round(scale)
+            .intersection(bounds)?;
+        if rect.size.w <= 0 || rect.size.h <= 0 {
+            return None;
+        }
+
+        let width = rect.size.w as usize;
+        let mut bytes = vec![0u8; width * rect.size.h as usize * 4];
+        for y in 0..rect.size.h {
+            for x in 0..rect.size.w {
+                // Pixel centre, back in surface-local logical coordinates.
+                let px = rect.loc.x + x;
+                let py = rect.loc.y + y;
+                let point = smithay::utils::Point::<f64, smithay::utils::Logical>::from((
+                    (px as f64 + 0.5) / scale.x - layer.geometry.loc.x as f64,
+                    (py as f64 + 0.5) / scale.y - layer.geometry.loc.y as f64,
+                ));
+                if !layer.region.contains(point.to_i32_floor()) {
+                    continue;
+                }
+                let src = py as usize * stride + px as usize * 4;
+                let dst = (y as usize * width + x as usize) * 4;
+                bytes[dst..dst + 4].copy_from_slice(&self.blurred[src..src + 4]);
+            }
+        }
+
+        Some(LayerCutout {
+            surface: layer.surface.clone(),
+            geometry: layer.geometry,
+            rects: region_key(&layer.region),
+            physical_loc: rect.loc,
+            logical_size: rect.size.to_f64().to_logical(scale).to_i32_round(),
+            buffer: MemoryRenderBuffer::from_slice(
+                &bytes,
+                Fourcc::Argb8888,
+                (rect.size.w, rect.size.h),
+                1,
+                Transform::Normal,
+                None,
+            ),
+        })
+    }
+}
+
+/// A region's rectangles in a comparable form (`RectangleKind` has no
+/// `PartialEq`): `true` for added, `false` for subtracted.
+fn region_key(region: &RegionAttributes) -> Vec<(bool, Rectangle<i32, smithay::utils::Logical>)> {
+    region
+        .rects
+        .iter()
+        .map(|(kind, rect)| (matches!(kind, RectangleKind::Add), *rect))
+        .collect()
+}
+
+fn layer_cache_key(
+    generation: u64,
+    output: &Output,
+    radius: i32,
+) -> Option<(u64, Size<i32, Physical>, i32, u64)> {
+    let size = output.current_mode()?.size;
+    let scale = output.current_scale().fractional_scale().to_bits();
+    Some((generation, size, radius, scale))
 }

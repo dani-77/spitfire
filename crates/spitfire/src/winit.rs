@@ -287,6 +287,7 @@ pub fn run_winit() {
             // just above, both already per-frame `Vec` allocations.
             let rules: Vec<spitfire_config::WindowRule> = state.config.rules().clone();
             let blur_radius = state.config.blur.radius;
+            let backdrop_generation = state.backdrop_generation;
 
             let bar_config = state.config.bar;
             let bar_margin = state.config.gaps.outer;
@@ -486,7 +487,57 @@ pub fn run_winit() {
                 // blur backdrop is active this frame sidesteps the whole
                 // question at a real but bounded cost (only paid while a
                 // `blur = true` window is actually on screen).
-                let age = if blur_backdrops.is_empty() { age } else { 0 };
+                // ext-background-effect-v1 blur behind layer surfaces — see
+                // `crate::blur`'s layer section. Cached: only re-blurred
+                // when the wallpaper or the output changes.
+                let window_blur = !blur_backdrops.is_empty();
+                if overview.is_none() && !locked && blur_radius > 0 {
+                    let layers = crate::blur::blurred_layers(&output);
+                    if !layers.is_empty() {
+                        output.user_data().insert_if_missing(|| {
+                            std::cell::RefCell::new(crate::blur::LayerBlurCache::default())
+                        });
+                        let mut cache = output
+                            .user_data()
+                            .get::<std::cell::RefCell<crate::blur::LayerBlurCache>>()
+                            .unwrap()
+                            .borrow_mut();
+                        if cache.is_stale(backdrop_generation, &output, blur_radius) {
+                            let backdrop_elements = crate::render::layer_shell_elements(
+                                renderer,
+                                &output,
+                                scale,
+                                &[
+                                    smithay::wayland::shell::wlr_layer::Layer::Bottom,
+                                    smithay::wayland::shell::wlr_layer::Layer::Background,
+                                ],
+                                &[],
+                            );
+                            if let Some((tex, size)) = crate::blur::capture_backdrop(
+                                renderer,
+                                &output,
+                                &backdrop_elements,
+                                scale,
+                            ) {
+                                cache.rebuild(
+                                    renderer,
+                                    blur_state,
+                                    &tex,
+                                    size,
+                                    backdrop_generation,
+                                    &output,
+                                    blur_radius,
+                                );
+                            }
+                        }
+                        blur_backdrops.extend(cache.backdrops(&layers, scale));
+                    }
+                }
+
+                // Only window blur needs the full redraw below: layer blur
+                // backdrops are reused while unchanged, and a changed one is
+                // a new element, which the damage tracker repaints.
+                let age = if window_blur { 0 } else { age };
                 let res = render_output(
                     &output,
                     space,

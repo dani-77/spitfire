@@ -641,8 +641,17 @@ pub(crate) fn read_globals(
     ))
 }
 
+/// `#RRGGBB` → `0x00RRGGBB`, and `#RRGGBBAA` → `0xTTRRGGBB` with
+/// `TT = 255 - AA`: the high byte holds *transparency*, so every plain
+/// `0xRRGGBB` color (and every existing default) stays fully opaque.
 fn parse_hex_color(s: &str) -> Option<u32> {
-    u32::from_str_radix(s.trim_start_matches('#'), 16).ok()
+    let hex = s.trim_start_matches('#');
+    if hex.len() == 8 {
+        let rgba = u32::from_str_radix(hex, 16).ok()?;
+        let alpha = rgba & 0xff;
+        return Some(((255 - alpha) << 24) | (rgba >> 8));
+    }
+    u32::from_str_radix(hex, 16).ok()
 }
 
 #[cfg(test)]
@@ -654,5 +663,12 @@ mod tests {
         assert_eq!(parse_hex_color("#7aa2f7"), Some(0x7aa2f7));
         assert_eq!(parse_hex_color("7aa2f7"), Some(0x7aa2f7));
         assert_eq!(parse_hex_color("not-a-color"), None);
+    }
+
+    #[test]
+    fn parse_hex_color_keeps_alpha_as_transparency() {
+        assert_eq!(parse_hex_color("#ffffffff"), Some(0x00ffffff));
+        assert_eq!(parse_hex_color("#ffffff40"), Some(0xbfffffff));
+        assert_eq!(parse_hex_color("#12345600"), Some(0xff123456));
     }
 }

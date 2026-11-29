@@ -1686,6 +1686,55 @@ impl SpitfireState<UdevData> {
                 );
             }
         }
+        // ext-background-effect-v1 blur behind layer surfaces — mirrors
+        // winit.rs's call site, see `crate::blur`'s layer section.
+        let blur_radius = self.config.blur.radius;
+        if overview.is_none() && !locked && blur_radius > 0 {
+            let layers = crate::blur::blurred_layers(&output);
+            if !layers.is_empty() {
+                output.user_data().insert_if_missing(|| {
+                    std::cell::RefCell::new(crate::blur::LayerBlurCache::default())
+                });
+                let mut cache = output
+                    .user_data()
+                    .get::<std::cell::RefCell<crate::blur::LayerBlurCache>>()
+                    .unwrap()
+                    .borrow_mut();
+                if cache.is_stale(self.backdrop_generation, &output, blur_radius) {
+                    let scale = Scale::from(output.current_scale().fractional_scale());
+                    let backdrop_elements = crate::render::layer_shell_elements(
+                        &mut renderer,
+                        &output,
+                        scale,
+                        &[
+                            smithay::wayland::shell::wlr_layer::Layer::Bottom,
+                            smithay::wayland::shell::wlr_layer::Layer::Background,
+                        ],
+                        &[],
+                    );
+                    if let Some((tex, size)) = crate::blur::capture_backdrop(
+                        &mut renderer,
+                        &output,
+                        &backdrop_elements,
+                        scale,
+                    ) {
+                        let gles: &mut GlesRenderer = renderer.as_mut();
+                        cache.rebuild(
+                            gles,
+                            &mut self.blur_state,
+                            &tex,
+                            size,
+                            self.backdrop_generation,
+                            &output,
+                            blur_radius,
+                        );
+                    }
+                }
+                let scale = Scale::from(output.current_scale().fractional_scale());
+                blur_backdrops.extend(cache.backdrops(&layers, scale));
+            }
+        }
+
         // KNOWN GAP, not yet fixed here — see winit.rs's own `age = 0`
         // override right before its `render_output` call for the bug this
         // would sidestep: a blurred backdrop is a brand-new
