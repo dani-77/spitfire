@@ -31,6 +31,7 @@ pub mod udev;
 #[cfg(feature = "winit")]
 pub mod winit;
 pub mod wlr_foreign_toplevel;
+pub mod wlr_gamma;
 pub mod workspace;
 pub mod xwayland_satellite;
 

@@ -230,6 +230,71 @@ impl Backend for UdevData {
             keyboard.led_update(led_state.into());
         }
     }
+
+    fn gamma_size(&self, output: &Output) -> Option<u32> {
+        let id = output.user_data().get::<UdevOutputId>()?;
+        let device = self.backends.get(&id.device_id)?;
+        let info = device.drm_output_manager.device().get_crtc(id.crtc).ok()?;
+        Some(info.gamma_length()).filter(|size| *size > 1)
+    }
+
+    /// Through the legacy gamma call, which atomic drivers turn into a
+    /// GAMMA_LUT update themselves. The CRTC's own ramps are saved the
+    /// first time, to put back afterwards.
+    fn set_gamma(&mut self, output: &Output, ramps: Option<&[u16]>) -> Result<(), String> {
+        let size = self.gamma_size(output).ok_or("no gamma on this output")? as usize;
+        let id = output
+            .user_data()
+            .get::<UdevOutputId>()
+            .ok_or("not a DRM output")?;
+        let crtc = id.crtc;
+        let device = self
+            .backends
+            .get(&id.device_id)
+            .ok_or("no DRM device for this output")?
+            .drm_output_manager
+            .device();
+        output
+            .user_data()
+            .insert_if_missing(|| std::cell::RefCell::new(None::<Vec<u16>>));
+        let saved = output
+            .user_data()
+            .get::<std::cell::RefCell<Option<Vec<u16>>>>()
+            .unwrap();
+        if saved.borrow().is_none() {
+            let mut original = vec![0u16; size * 3];
+            let (r, rest) = original.split_at_mut(size);
+            let (g, b) = rest.split_at_mut(size);
+            if device.get_gamma(crtc, r, g, b).is_ok() {
+                *saved.borrow_mut() = Some(original);
+            }
+        }
+        let ramps: Vec<u16> = match ramps {
+            Some(ramps) => ramps.to_vec(),
+            None => match saved.borrow_mut().take() {
+                Some(original) => original,
+                // Never set, or nothing saved: a linear ramp.
+                None => {
+                    let linear: Vec<u16> = (0..size)
+                        .map(|i| (i * 0xffff / (size - 1)) as u16)
+                        .collect();
+                    [linear.clone(), linear.clone(), linear].concat()
+                }
+            },
+        };
+        if ramps.len() != size * 3 {
+            return Err(format!(
+                "expected {} gamma entries, got {}",
+                size * 3,
+                ramps.len()
+            ));
+        }
+        let (r, rest) = ramps.split_at(size);
+        let (g, b) = rest.split_at(size);
+        device
+            .set_gamma(crtc, r, g, b)
+            .map_err(|err| format!("setting gamma failed: {err}"))
+    }
 }
 
 pub fn run_udev() {

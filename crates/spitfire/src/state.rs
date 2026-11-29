@@ -214,6 +214,9 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// taskbar list, activate, minimize and close windows. See
     /// `crate::wlr_foreign_toplevel`.
     pub wlr_foreign_toplevel_state: crate::wlr_foreign_toplevel::WlrForeignToplevelState,
+    /// `wlr-gamma-control-unstable-v1` — night light (wlsunset). See
+    /// `crate::wlr_gamma`.
+    pub wlr_gamma_state: crate::wlr_gamma::WlrGammaState,
     /// `ext-background-effect-v1` — blur behind layer-shell surfaces that
     /// ask for it. See `crate::ext_background_effect` and `crate::blur`.
     pub background_effect_state: smithay::wayland::background_effect::BackgroundEffectState,
@@ -932,6 +935,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         let ext_screencopy_state = crate::ext_screencopy::ExtScreencopyState::new::<Self>(&dh);
         let background_effect_state =
             smithay::wayland::background_effect::BackgroundEffectState::new::<Self>(&dh);
+        let wlr_gamma_state = crate::wlr_gamma::WlrGammaState::new::<Self>(&dh);
         let wlr_foreign_toplevel_state =
             crate::wlr_foreign_toplevel::WlrForeignToplevelState::new::<Self>(&dh);
         let foreign_toplevel_list_state =
@@ -951,6 +955,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             foreign_toplevel_list_state,
             foreign_toplevel_handles: Vec::new(),
             wlr_foreign_toplevel_state,
+            wlr_gamma_state,
             background_effect_state,
             backdrop_generation: 0,
             shadow_cache: Default::default(),
@@ -1637,4 +1642,16 @@ pub trait Backend {
     fn reset_buffers(&mut self, output: &Output);
     fn early_import(&mut self, surface: &WlSurface);
     fn update_led_state(&mut self, led_state: LedState);
+    /// How many entries `output`'s gamma ramps have, or `None` if its
+    /// gamma can't be set (a nested winit window). See
+    /// `crate::wlr_gamma`.
+    fn gamma_size(&self, _output: &Output) -> Option<u32> {
+        None
+    }
+    /// Sets `output`'s gamma ramps — red, green and blue, `gamma_size`
+    /// entries each, one after the other — or restores the ones it had
+    /// before (`None`).
+    fn set_gamma(&mut self, _output: &Output, _ramps: Option<&[u16]>) -> Result<(), String> {
+        Err("gamma can't be set on this backend".into())
+    }
 }

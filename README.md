@@ -70,6 +70,10 @@ the window manager.
   pick spitfire up automatically. Mark a window to stay off any capture entirely
   (screenshots, screen-share, recording) while remaining fully visible to you, with
   `spitfire.rule({ hide_from_capture = true })`.
+- **Night light** — `wlr-gamma-control-unstable-v1` lets `wlsunset`, `gammastep` or
+  `wl-gammarelay` warm up the screen's colors in the evening. spitfire sets each
+  monitor's gamma on the native (DRM/KMS) backend and puts the original back when the
+  tool quits; a nested window has no gamma to set, so there it reports no support.
 - **Output scale**, niri-style — set a starting value in `config.lua`, or rescale live
   at any time with `Mod+Shift+P`/`M`.
 - **Scratchpad windows** — a single hidden slot for whatever's focused, or a named,
