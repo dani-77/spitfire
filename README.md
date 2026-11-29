@@ -44,7 +44,9 @@ the window manager.
   (alacritty's `window.opacity`, kitty's `background_opacity`, foot's `alpha`) shows a
   frosted-glass blur of whatever's behind it instead of the sharp original, via
   `spitfire.rule({ app_id = "...", blur = true })` and one global strength knob,
-  `spitfire.blur = { radius = n }`. Panels and popups (layer-shell clients such as
+  `spitfire.blur = { radius = n }`. To see through a translucent terminal without
+  blur, as other compositors show it, use `spitfire.rule({ app_id = "...", backdrop =
+  false })` instead. Panels and popups (layer-shell clients such as
   a Quickshell shell) can ask for frosted glass behind them through
   `ext-background-effect-v1`; they get the wallpaper blurred, cached so it costs
   nothing while the screen is idle.

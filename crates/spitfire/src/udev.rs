@@ -1663,7 +1663,7 @@ impl SpitfireState<UdevData> {
         };
         // Must run before the real frame's own `render_surface` call below
         // — see winit.rs's identical call site for why.
-        crate::blur::sync_blur_flags(&self.space, &output, &blur_windows);
+        crate::blur::sync_blur_flags(&rules, &self.space, &output, &blur_windows);
         crate::clip::sync_corner_radius(&self.space, &output, border.radius);
         let mut blur_backdrops: Vec<crate::blur::BlurBackdrop> = Vec::new();
         if overview.is_none() && !blur_windows.is_empty() {

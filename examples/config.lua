@@ -74,6 +74,9 @@ spitfire.autostart({
 spitfire.rule({ app_id = "pavucontrol", floating = true, centered = true })
 -- spitfire.rule({ app_id = "signal", hide_from_capture = true }) -- invisible to screenshots/recordings, still visible to you
 -- spitfire.rule({ app_id = "abiword", workspace = 2 }) -- always opens on workspace 2
+-- Or, to see through a translucent terminal without blur (spitfire paints
+-- an opaque fill behind every window unless told not to):
+-- spitfire.rule({ app_id = "Alacritty", backdrop = false })
 -- spitfire.rule({ app_id = "Alacritty", blur = true })
 -- spitfire.rule({ app_id = "scratchterm", blur = true }) -- the --class scratchpad terminal below has its own app_id, needs its own line
 

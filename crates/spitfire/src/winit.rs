@@ -430,7 +430,7 @@ pub fn run_winit() {
                 // to decide whether to skip its opaque backdrop. See
                 // `sync_blur_flags`'s own doc comment for why it always
                 // touches every window, not just `blur_windows`.
-                crate::blur::sync_blur_flags(space, &output, &blur_windows);
+                crate::blur::sync_blur_flags(&rules, space, &output, &blur_windows);
                 crate::clip::sync_corner_radius(space, &output, border.radius);
                 let mut blur_backdrops: Vec<crate::blur::BlurBackdrop> = Vec::new();
                 if overview.is_none() && !blur_windows.is_empty() {

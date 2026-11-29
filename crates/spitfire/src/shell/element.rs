@@ -658,7 +658,11 @@ where
         // absorb a window's own translucency, which is exactly what a
         // `blur = true` window wants to let through to `crate::blur`'s own
         // backdrop instead. See `WindowState::blur`'s doc comment.
-        let skip_backdrop = self.decoration_state().blur;
+        // `spitfire.rule({ backdrop = false })` skips it too.
+        let skip_backdrop = {
+            let state = self.decoration_state();
+            state.blur || state.no_backdrop
+        };
 
         // Sized to exactly the content geometry, drawn *behind* the
         // client's own content — see `WindowState::backdrop`'s doc comment

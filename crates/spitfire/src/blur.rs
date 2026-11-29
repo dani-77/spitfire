@@ -282,13 +282,25 @@ pub fn blur_windows_for_output(
 /// elements — cheap even at `blur_windows` empty (a handful of `bool`
 /// writes, no GL work), so unlike the rest of this module's pipeline it's
 /// not worth gating behind an early return.
+///
+/// Also syncs `WindowState::no_backdrop` from `spitfire.rule({ backdrop =
+/// false })`, read in the same place for the same reason.
 pub fn sync_blur_flags(
+    rules: &[WindowRule],
     space: &Space<WindowElement>,
     output: &Output,
     blur_windows: &[WindowElement],
 ) {
     for window in space.elements_for_output(output) {
-        window.decoration_state().blur = blur_windows.contains(window);
+        let no_backdrop = {
+            let app_id = window.app_id();
+            rules
+                .iter()
+                .any(|rule| rule.no_backdrop && rule.matches(app_id.as_deref()))
+        };
+        let mut state = window.decoration_state();
+        state.blur = blur_windows.contains(window);
+        state.no_backdrop = no_backdrop;
     }
 }
 

@@ -351,7 +351,7 @@ pub(crate) fn install(
     }
 
     // spitfire.rule({ app_id = "...", floating = true, centered = true,
-    // hide_from_capture = true, workspace = n, blur = true })
+    // hide_from_capture = true, workspace = n, blur = true, backdrop = false })
     {
         let rules = rules.clone();
         let rule_fn = lua.create_function(move |_, tbl: Table| {
@@ -365,6 +365,7 @@ pub(crate) fn install(
             }
             let workspace = workspace.filter(|&n| n != 0);
             let blur: bool = tbl.get("blur").unwrap_or(false);
+            let no_backdrop = tbl.get::<Option<bool>>("backdrop").ok().flatten() == Some(false);
             rules.borrow_mut().push(WindowRule {
                 app_id,
                 floating,
@@ -372,6 +373,7 @@ pub(crate) fn install(
                 hide_from_capture,
                 workspace,
                 blur,
+                no_backdrop,
             });
             Ok(())
         })?;

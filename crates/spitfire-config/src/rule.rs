@@ -32,6 +32,11 @@
 /// Real screen only — a `wlr-screencopy`/`ext-image-copy-capture-v1`
 /// capture currently renders this window as if `blur` were unset (see
 /// `crate::blur`'s doc comment).
+/// `backdrop = false`: no opaque fill behind this window. spitfire paints
+/// one behind every window so accidental translucency (a client marking
+/// only part of its buffer opaque) doesn't show the desktop through; a
+/// terminal with its own `opacity` set wants exactly that, so this lets it
+/// show what's behind it, sharp, as other compositors do.
 #[derive(Debug, Clone, Default)]
 pub struct WindowRule {
     pub app_id: Option<String>,
@@ -40,6 +45,7 @@ pub struct WindowRule {
     pub hide_from_capture: bool,
     pub workspace: Option<usize>,
     pub blur: bool,
+    pub no_backdrop: bool,
 }
 
 impl WindowRule {
@@ -68,6 +74,7 @@ mod tests {
             hide_from_capture: false,
             workspace: None,
             blur: false,
+            no_backdrop: false,
         };
         assert!(rule.matches(Some("pavucontrol")));
         assert!(!rule.matches(Some("foot")));
@@ -83,6 +90,7 @@ mod tests {
             hide_from_capture: false,
             workspace: None,
             blur: false,
+            no_backdrop: false,
         };
         assert!(rule.matches(Some("anything")));
         assert!(rule.matches(None));

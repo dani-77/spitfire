@@ -583,6 +583,19 @@ mod tests {
     }
 
     #[test]
+    fn rule_backdrop_false_sets_no_backdrop() {
+        let config = load_str(
+            r#"
+            spitfire.rule({ app_id = "Alacritty", backdrop = false })
+            spitfire.rule({ app_id = "foot" })
+            "#,
+        );
+        let rules = config.rules();
+        assert!(rules[0].no_backdrop);
+        assert!(!rules[1].no_backdrop);
+    }
+
+    #[test]
     fn shadow_defaults_off_and_reads_every_field() {
         assert!(!load_str("").shadow.enabled);
         let config = load_str(

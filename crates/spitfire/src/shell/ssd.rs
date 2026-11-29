@@ -50,6 +50,10 @@ pub struct WindowState {
     /// generic "protect against accidental translucency" default on
     /// purpose, for exactly the windows that asked for it.
     pub blur: bool,
+    /// `spitfire.rule({ backdrop = false })` matches this window: no
+    /// `backdrop` behind it. Synced every frame by
+    /// `crate::blur::sync_blur_flags`.
+    pub no_backdrop: bool,
     /// `spitfire.border.radius` for this window this frame (0 when it is
     /// fullscreen): its content is clipped to that rounded rectangle. See
     /// `crate::clip`; synced by `crate::clip::sync_corner_radius`.
@@ -271,6 +275,7 @@ impl WindowElement {
                 },
                 backdrop: SolidColorBuffer::default(),
                 blur: false,
+                no_backdrop: false,
                 corner_radius: 0,
                 solid_textures: Vec::new(),
             })
