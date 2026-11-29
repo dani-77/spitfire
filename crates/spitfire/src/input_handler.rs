@@ -812,7 +812,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 .find(|o| {
                     self.space
                         .output_geometry(o)
-                        .is_some_and(|geo| geo.contains(pos.to_i32_round()))
+                        .is_some_and(|geo| geo.contains(pos.to_i32_floor()))
                 })
                 .or_else(|| self.space.outputs().next())
                 .cloned()?;
@@ -838,7 +838,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
         }
         let output = self.space.outputs().find(|o| {
             let geometry = self.space.output_geometry(o).unwrap();
-            geometry.contains(pos.to_i32_round())
+            geometry.contains(pos.to_i32_floor())
         })?;
         let output_geo = self.space.output_geometry(output).unwrap();
         let layers = layer_map_for_output(output);
@@ -1491,7 +1491,7 @@ impl SpitfireState<UdevData> {
                 Some(constraint) if constraint.is_active() => {
                     // Constraint does not apply if not within region
                     if !constraint.region().is_none_or(|x| {
-                        x.contains((pointer_location - *surface_loc).to_i32_round())
+                        x.contains((pointer_location - *surface_loc).to_i32_floor())
                     }) {
                         return;
                     }
@@ -1543,7 +1543,7 @@ impl SpitfireState<UdevData> {
                     return;
                 }
                 if let Some(region) = confine_region {
-                    if !region.contains((pointer_location - *surface_loc).to_i32_round()) {
+                    if !region.contains((pointer_location - *surface_loc).to_i32_floor()) {
                         pointer.frame(self);
                         return;
                     }
