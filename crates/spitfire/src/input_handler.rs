@@ -2057,7 +2057,12 @@ impl SpitfireState<UdevData> {
         let max_x = self.space.outputs().fold(0, |acc, o| {
             acc + self.space.output_geometry(o).unwrap().size.w
         });
-        let clamped_x = pos_x.clamp(0.0, max_x as f64);
+        // Outputs are half-open rectangles ([0, width)): clamping to the
+        // width itself would leave a pointer pushed against the right or
+        // bottom edge just outside every output, where no surface (a panel
+        // or hot corner at that edge) can get it, and where the output
+        // lookup for the y clamp below fails too. So stop just short of it.
+        let clamped_x = pos_x.clamp(0.0, (max_x as f64).next_down().max(0.0));
         let max_y = self
             .space
             .outputs()
@@ -2068,7 +2073,7 @@ impl SpitfireState<UdevData> {
             .map(|o| self.space.output_geometry(o).unwrap().size.h);
 
         if let Some(max_y) = max_y {
-            let clamped_y = pos_y.clamp(0.0, max_y as f64);
+            let clamped_y = pos_y.clamp(0.0, (max_y as f64).next_down().max(0.0));
             (clamped_x, clamped_y).into()
         } else {
             (clamped_x, pos_y).into()
