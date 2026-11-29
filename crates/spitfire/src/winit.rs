@@ -288,6 +288,11 @@ pub fn run_winit() {
             let rules: Vec<spitfire_config::WindowRule> = state.config.rules().clone();
             let blur_radius = state.config.blur.radius;
             let backdrop_generation = state.backdrop_generation;
+            crate::shadow::update_layer_shadows(
+                &output,
+                &state.config.shadow.layers,
+                &state.shadow_cache,
+            );
 
             let bar_config = state.config.bar;
             let bar_margin = state.config.gaps.outer;

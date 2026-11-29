@@ -898,10 +898,27 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
                 if let Some(offset) = self.workspace_slide_offset_for(w) {
                     geometry.loc += offset;
                 }
+                let focused = focused.as_ref() == Some(w);
+                let shadow = self.config.shadow.enabled.then(|| {
+                    let shadow = &self.config.shadow;
+                    let spec = if self.is_tiled(w) {
+                        &shadow.tiled
+                    } else {
+                        &shadow.floating
+                    };
+                    let color = if focused {
+                        spec.color
+                    } else {
+                        shadow.inactive_color
+                    };
+                    self.shadow_cache
+                        .pieces(geometry, self.config.border.radius, spec, color)
+                });
                 Some(crate::render::BorderRect {
                     window: w.clone(),
                     geometry,
-                    focused: focused.as_ref() == Some(w),
+                    focused,
+                    shadow: shadow.flatten(),
                 })
             })
             .collect()

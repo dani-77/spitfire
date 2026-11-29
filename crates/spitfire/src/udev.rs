@@ -1572,6 +1572,11 @@ impl SpitfireState<UdevData> {
         };
 
         self.pre_repaint(&output, frame_target);
+        crate::shadow::update_layer_shadows(
+            &output,
+            &self.config.shadow.layers,
+            &self.shadow_cache,
+        );
 
         // No busy render loop to piggyback on here the way winit.rs does
         // (rendering is fully event/timer-driven under DRM/KMS) — so this

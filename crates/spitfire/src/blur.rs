@@ -737,6 +737,24 @@ fn region_key(region: &RegionAttributes) -> Vec<(bool, Rectangle<i32, smithay::u
         .collect()
 }
 
+/// The layer blur backdrops the last real frame used on `output`, for a
+/// capture (`crate::screencopy`) to show the same frosted panels as the
+/// screen. Never rebuilds the cache: empty if no frame built it yet.
+pub fn cached_layer_backdrops(output: &Output) -> Vec<BlurBackdrop> {
+    let layers = blurred_layers(output);
+    if layers.is_empty() {
+        return Vec::new();
+    }
+    let Some(cache) = output
+        .user_data()
+        .get::<std::cell::RefCell<LayerBlurCache>>()
+    else {
+        return Vec::new();
+    };
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    cache.borrow_mut().backdrops(&layers, scale)
+}
+
 fn layer_cache_key(
     generation: u64,
     output: &Output,

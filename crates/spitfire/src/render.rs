@@ -270,6 +270,9 @@ pub struct BorderRect {
     pub window: WindowElement,
     pub geometry: Rectangle<i32, smithay::utils::Logical>,
     pub focused: bool,
+    /// `spitfire.shadow`, when enabled: drawn behind the window, in the
+    /// same per-window pass as its border.
+    pub shadow: Option<crate::shadow::ShadowPieces>,
 }
 
 /// One of the four corners a `spitfire.border.radius` mask sits at.
@@ -893,6 +896,14 @@ where
                 elements.push(OutputRenderElements::Blur(element));
             }
         }
+        // spitfire.shadow.layers: behind the surface and its blur.
+        if let Some(pieces) = crate::shadow::layer_shadow(output, surface.wl_surface()) {
+            elements.extend(
+                crate::shadow::shadow_elements(&pieces, output_scale, None, renderer)
+                    .into_iter()
+                    .map(OutputRenderElements::from),
+            );
+        }
     }
     elements
 }
@@ -1208,10 +1219,16 @@ where
             0
         };
 
+        let layer_shadows = output
+            .user_data()
+            .get::<crate::shadow::LayerShadows>()
+            .is_some_and(|s| !s.0.borrow().is_empty());
         if anims.is_empty()
             && border_width <= 0
             && hidden_windows.is_empty()
             && blur_backdrops.is_empty()
+            && !layer_shadows
+            && borders.iter().all(|b| b.shadow.is_none())
         {
             // Byte-for-byte the pre-spitfire.anim/pre-border-interleave
             // path when there's nothing to animate and no border to draw —
@@ -1365,6 +1382,22 @@ where
                     ) {
                         output_render_elements.push(OutputRenderElements::Blur(element));
                     }
+                }
+
+                // spitfire.shadow: behind everything else of this window's.
+                if let Some(pieces) = borders
+                    .iter()
+                    .find(|b| &b.window == window)
+                    .and_then(|b| b.shadow.as_ref())
+                {
+                    let elements = crate::shadow::shadow_elements(
+                        pieces,
+                        output_scale,
+                        Some(&mut *border_cache),
+                        renderer,
+                    );
+                    output_render_elements
+                        .extend(elements.into_iter().map(OutputRenderElements::from));
                 }
             }
 

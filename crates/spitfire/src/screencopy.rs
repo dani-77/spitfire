@@ -698,9 +698,10 @@ where
         &mut corner_masks,
         &[],
         &hidden_windows,
-        // No blur-behind in captures yet — see `crate::blur`'s doc comment
-        // on that gap.
-        &[],
+        // Window blur-behind isn't in captures yet (see `crate::blur`'s doc
+        // comment on that gap); layer blur is, from the cache the screen
+        // already uses.
+        &crate::blur::cached_layer_backdrops(output),
     );
 
     let mode = output.current_mode().ok_or("output has no mode")?;

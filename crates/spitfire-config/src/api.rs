@@ -17,7 +17,8 @@ use crate::{
     gesture::{Gesture, GestureDirection},
     rule::WindowRule,
     wheel::{WheelBind, WheelDirection},
-    AnimConfig, BarConfig, BlurConfig, BorderConfig, KeyboardConfig, OutputConfig, WorkspaceConfig,
+    AnimConfig, BarConfig, BlurConfig, BorderConfig, KeyboardConfig, LayerShadow, OutputConfig,
+    ShadowConfig, ShadowSpec, WorkspaceConfig,
 };
 
 pub(crate) fn install(
@@ -644,6 +645,77 @@ pub(crate) fn read_globals(
 /// `#RRGGBB` → `0x00RRGGBB`, and `#RRGGBBAA` → `0xTTRRGGBB` with
 /// `TT = 255 - AA`: the high byte holds *transparency*, so every plain
 /// `0xRRGGBB` color (and every existing default) stays fully opaque.
+/// `spitfire.shadow` — see `ShadowConfig`. Invalid fields keep their
+/// defaults, with a warning.
+pub(crate) fn read_shadow(lua: &Lua) -> ShadowConfig {
+    let mut shadow = ShadowConfig::default();
+    let Ok(spitfire) = lua.globals().get::<Table>("spitfire") else {
+        return shadow;
+    };
+    let Ok(t) = spitfire.get::<Table>("shadow") else {
+        return shadow;
+    };
+    if let Ok(v) = t.get::<bool>("enable") {
+        shadow.enabled = v;
+    }
+    shadow.tiled = read_shadow_spec(&t, shadow.tiled, "spitfire.shadow");
+    if let Ok(v) = t.get::<String>("inactive") {
+        match parse_hex_color(&v) {
+            Some(c) => shadow.inactive_color = c,
+            None => warn!(
+                value = v,
+                "spitfire.shadow.inactive: invalid color, keeping the default"
+            ),
+        }
+    }
+    shadow.floating = match t.get::<Table>("floating") {
+        Ok(f) => read_shadow_spec(&f, shadow.tiled, "spitfire.shadow.floating"),
+        Err(_) => shadow.tiled,
+    };
+    if let Ok(layers) = t.get::<Table>("layers") {
+        for layer in layers.sequence_values::<Table>().flatten() {
+            let Ok(namespace) = layer.get::<String>("namespace") else {
+                warn!("spitfire.shadow.layers: an entry has no namespace, ignoring it");
+                continue;
+            };
+            shadow.layers.push(LayerShadow {
+                namespace,
+                radius: layer.get::<i32>("radius").unwrap_or(0).max(0),
+                spec: read_shadow_spec(&layer, shadow.tiled, "spitfire.shadow.layers"),
+            });
+        }
+    }
+    shadow
+}
+
+fn read_shadow_spec(t: &Table, base: ShadowSpec, name: &str) -> ShadowSpec {
+    let mut spec = base;
+    if let Ok(v) = t.get::<i32>("softness") {
+        spec.softness = v.clamp(0, 200);
+    }
+    if let Ok(v) = t.get::<i32>("spread") {
+        spec.spread = v.clamp(-100, 100);
+    }
+    if let Ok(offset) = t.get::<Table>("offset") {
+        if let Ok(v) = offset.get::<i32>("x") {
+            spec.offset_x = v;
+        }
+        if let Ok(v) = offset.get::<i32>("y") {
+            spec.offset_y = v;
+        }
+    }
+    if let Ok(v) = t.get::<String>("color") {
+        match parse_hex_color(&v) {
+            Some(c) => spec.color = c,
+            None => warn!(
+                value = v,
+                "{name}.color: invalid color, keeping the default"
+            ),
+        }
+    }
+    spec
+}
+
 fn parse_hex_color(s: &str) -> Option<u32> {
     let hex = s.trim_start_matches('#');
     if hex.len() == 8 {

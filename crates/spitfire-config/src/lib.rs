@@ -102,6 +102,65 @@ impl Default for BlurConfig {
     }
 }
 
+/// One drop shadow's look: how soft it is, how far it grows past the
+/// window, where it's moved to, and its color (`0xTTRRGGBB`, see
+/// `parse_hex_color`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShadowSpec {
+    pub softness: i32,
+    pub spread: i32,
+    pub offset_x: i32,
+    pub offset_y: i32,
+    pub color: u32,
+}
+
+/// A shadow under the layer-shell surfaces whose namespace is `namespace`
+/// (an exact match), with rounded corners of `radius`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerShadow {
+    pub namespace: String,
+    pub radius: i32,
+    pub spec: ShadowSpec,
+}
+
+/// `spitfire.shadow = { enable = true, softness = 30, spread = 5,
+/// offset = { x = 0, y = 5 }, color = "#00000070", inactive = "#00000038",
+/// floating = { softness = 55, offset = { x = 0, y = 20 }, color = "#00000080" },
+/// layers = { { namespace = "...", radius = 28, softness = 30, ... } } }`.
+///
+/// Drop shadows behind windows (off unless `enable = true`), shaped by
+/// `spitfire.border.radius`. `color` is the focused window's, `inactive`
+/// the others'. `floating` overrides any of the fields for floating
+/// windows. `layers` adds shadows under layer-shell surfaces (panels,
+/// popups) by namespace, independently of `enable`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShadowConfig {
+    pub enabled: bool,
+    pub tiled: ShadowSpec,
+    pub inactive_color: u32,
+    pub floating: ShadowSpec,
+    pub layers: Vec<LayerShadow>,
+}
+
+impl Default for ShadowConfig {
+    fn default() -> Self {
+        let tiled = ShadowSpec {
+            softness: 30,
+            spread: 5,
+            offset_x: 0,
+            offset_y: 5,
+            color: 0x8f000000,
+        };
+        ShadowConfig {
+            enabled: false,
+            tiled,
+            inactive_color: 0xc7000000,
+            floating: tiled,
+            layers: Vec::new(),
+        }
+    }
+}
+
 /// `spitfire.bar = { enable = true, height = 24, bg = "#1e1e2e", fg = "#6c7086", fg_active = "#cdd6f4" }`.
 ///
 /// Phase 8, off by default. Drawn by the compositor itself, not a client —
@@ -232,6 +291,7 @@ pub struct Config {
     pub output: OutputConfig,
     pub anim: AnimConfig,
     pub blur: BlurConfig,
+    pub shadow: ShadowConfig,
     pub workspace: WorkspaceConfig,
     /// `spitfire.focus_follows_mouse = true` — sloppy focus: hovering a
     /// window gives it keyboard focus without raising/reordering it
@@ -301,6 +361,7 @@ impl Config {
 
         let (gaps, border, bar, keyboard, output, anim, blur, workspace, focus_follows_mouse, snap) =
             api::read_globals(&lua)?;
+        let shadow = api::read_shadow(&lua);
         // Can't `Rc::try_unwrap` here: the `spitfire.autostart` closure kept
         // inside `lua` holds a live reference to this Rc for as long as
         // `lua` exists. `autostart` only ever gets filled in the script's
@@ -323,6 +384,7 @@ impl Config {
             output,
             anim,
             blur,
+            shadow,
             workspace,
             focus_follows_mouse,
             snap,
@@ -518,6 +580,38 @@ mod tests {
         assert_eq!(load_str("").blur.radius, 20);
         let config = load_str(r#"spitfire.blur = { radius = 8 }"#);
         assert_eq!(config.blur.radius, 8);
+    }
+
+    #[test]
+    fn shadow_defaults_off_and_reads_every_field() {
+        assert!(!load_str("").shadow.enabled);
+        let config = load_str(
+            r##"
+            spitfire.shadow = {
+              enable = true, softness = 40, spread = 2, offset = { x = 1, y = 14 },
+              color = "#0000006b", inactive = "#00000038",
+              floating = { softness = 55, color = "#00000080" },
+              layers = { { namespace = "pmmac-popup", radius = 28, offset = { y = 10 } } },
+            }
+            "##,
+        );
+        let shadow = config.shadow;
+        assert!(shadow.enabled);
+        assert_eq!(shadow.tiled.softness, 40);
+        assert_eq!(shadow.tiled.spread, 2);
+        assert_eq!((shadow.tiled.offset_x, shadow.tiled.offset_y), (1, 14));
+        assert_eq!(shadow.tiled.color, 0x94000000);
+        assert_eq!(shadow.inactive_color, 0xc7000000);
+        // floating inherits what it doesn't set
+        assert_eq!(shadow.floating.softness, 55);
+        assert_eq!(shadow.floating.spread, 2);
+        assert_eq!(shadow.floating.offset_y, 14);
+        assert_eq!(shadow.floating.color, 0x7f000000);
+        assert_eq!(shadow.layers.len(), 1);
+        assert_eq!(shadow.layers[0].namespace, "pmmac-popup");
+        assert_eq!(shadow.layers[0].radius, 28);
+        assert_eq!(shadow.layers[0].spec.offset_y, 10);
+        assert_eq!(shadow.layers[0].spec.softness, 40);
     }
 
     #[test]

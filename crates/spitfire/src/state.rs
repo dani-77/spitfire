@@ -220,6 +220,8 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// Bumped whenever a background-band layer surface (a wallpaper)
     /// commits, so `crate::blur::LayerBlurCache` knows to re-blur it.
     pub backdrop_generation: u64,
+    /// `spitfire.shadow`'s built nine-slice tiles. See `crate::shadow`.
+    pub shadow_cache: crate::shadow::ShadowCache,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
     /// compiled once, lazily, and reused every frame after. See
     /// `crate::blur`.
@@ -951,6 +953,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             wlr_foreign_toplevel_state,
             background_effect_state,
             backdrop_generation: 0,
+            shadow_cache: Default::default(),
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,
             socket_name,

@@ -22,6 +22,7 @@ pub mod layout;
 mod overview;
 pub mod render;
 pub mod screencopy;
+pub mod shadow;
 pub mod shell;
 pub mod state;
 #[cfg(feature = "udev")]
