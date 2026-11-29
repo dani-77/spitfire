@@ -298,6 +298,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
     /// client connecting early just queues on the socket until Xwayland
     /// gets there, same as it would on any other lazily-starting X server.
     pub fn spawn_autostart(&self) {
+        self.apply_environment();
         self.update_dbus_activation_environment();
         for cmd in &self.config.autostart {
             info!(cmd, "Autostart (spitfire.autostart)");
@@ -310,6 +311,17 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
             {
                 error!(cmd, %err, "Failed to spawn autostart command");
             }
+        }
+    }
+
+    /// `spitfire.environment`: sets those variables on spitfire itself, so
+    /// every client it starts from then on (autostart, `spitfire.spawn`,
+    /// XWayland) inherits them. Run before autostart and again on reload;
+    /// a variable removed from the config keeps its last value until
+    /// spitfire restarts.
+    pub fn apply_environment(&self) {
+        for (name, value) in &self.config.environment {
+            std::env::set_var(name, value);
         }
     }
 
@@ -342,6 +354,10 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
         }
         if let Some((_, display)) = self.xdisplay_env() {
             cmd.arg(format!("DISPLAY={display}"));
+        }
+        // spitfire.environment, so D-Bus-activated apps get it too.
+        for (name, value) in &self.config.environment {
+            cmd.arg(format!("{name}={value}"));
         }
         match cmd.status() {
             Ok(status) if !status.success() => {
@@ -400,7 +416,12 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                     }
                     crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
                 }
+                let environment_changed = new_config.environment != self.config.environment;
                 self.config = new_config;
+                if environment_changed {
+                    self.apply_environment();
+                    self.update_dbus_activation_environment();
+                }
                 self.arrange_tiling();
                 info!(path = %path.display(), "Config reloaded");
             }

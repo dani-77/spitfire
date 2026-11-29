@@ -29,6 +29,12 @@ spitfire.anim = { enabled = true, duration = 150 } -- pop-in on open, tween on r
 --   layers = { { namespace = "my-panel", radius = 12 } },
 -- }
 
+-- Variables every app spitfire starts inherits (and D-Bus-activated ones).
+-- spitfire.environment = {
+--   QT_QPA_PLATFORMTHEME = "gtk3",
+--   ELECTRON_OZONE_PLATFORM_HINT = "auto",
+-- }
+
 -- Inputs ---------------------------------------------------------------
 -- Empty string = let xkbcommon pick its own default ("us" in practice).
 -- repeat_delay (ms) / repeat_rate (repeats/sec) — if typing ever feels

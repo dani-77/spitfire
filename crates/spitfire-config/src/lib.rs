@@ -292,6 +292,10 @@ pub struct Config {
     pub anim: AnimConfig,
     pub blur: BlurConfig,
     pub shadow: ShadowConfig,
+    /// `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3", ... }` —
+    /// variables spitfire sets on itself, so every client it starts
+    /// inherits them (Niri's `environment {}`). Sorted by name.
+    pub environment: Vec<(String, String)>,
     pub workspace: WorkspaceConfig,
     /// `spitfire.focus_follows_mouse = true` — sloppy focus: hovering a
     /// window gives it keyboard focus without raising/reordering it
@@ -362,6 +366,7 @@ impl Config {
         let (gaps, border, bar, keyboard, output, anim, blur, workspace, focus_follows_mouse, snap) =
             api::read_globals(&lua)?;
         let shadow = api::read_shadow(&lua);
+        let environment = api::read_environment(&lua);
         // Can't `Rc::try_unwrap` here: the `spitfire.autostart` closure kept
         // inside `lua` holds a live reference to this Rc for as long as
         // `lua` exists. `autostart` only ever gets filled in the script's
@@ -385,6 +390,7 @@ impl Config {
             anim,
             blur,
             shadow,
+            environment,
             workspace,
             focus_follows_mouse,
             snap,
@@ -580,6 +586,21 @@ mod tests {
         assert_eq!(load_str("").blur.radius, 20);
         let config = load_str(r#"spitfire.blur = { radius = 8 }"#);
         assert_eq!(config.blur.radius, 8);
+    }
+
+    #[test]
+    fn environment_reads_string_pairs_sorted() {
+        assert!(load_str("").environment.is_empty());
+        let config = load_str(
+            r#"spitfire.environment = { TERMINAL = "alacritty", QT_QPA_PLATFORMTHEME = "gtk3", BAD = 3 }"#,
+        );
+        assert_eq!(
+            config.environment,
+            vec![
+                ("QT_QPA_PLATFORMTHEME".to_string(), "gtk3".to_string()),
+                ("TERMINAL".to_string(), "alacritty".to_string()),
+            ]
+        );
     }
 
     #[test]

@@ -74,6 +74,9 @@ the window manager.
   `wl-gammarelay` warm up the screen's colors in the evening. spitfire sets each
   monitor's gamma on the native (DRM/KMS) backend and puts the original back when the
   tool quits; a nested window has no gamma to set, so there it reports no support.
+- **Session environment** — `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3" }`
+  sets variables on spitfire itself, so every app it starts inherits them (niri's
+  `environment {}`); D-Bus-activated apps get them too.
 - **Output scale**, niri-style — set a starting value in `config.lua`, or rescale live
   at any time with `Mod+Shift+P`/`M`.
 - **Scratchpad windows** — a single hidden slot for whatever's focused, or a named,

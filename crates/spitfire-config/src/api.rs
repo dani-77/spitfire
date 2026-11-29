@@ -647,6 +647,40 @@ pub(crate) fn read_globals(
 /// `#RRGGBB` → `0x00RRGGBB`, and `#RRGGBBAA` → `0xTTRRGGBB` with
 /// `TT = 255 - AA`: the high byte holds *transparency*, so every plain
 /// `0xRRGGBB` color (and every existing default) stays fully opaque.
+/// `spitfire.environment` — see `Config::environment`. Entries whose name
+/// or value isn't a string are skipped, with a warning, as are names that
+/// can't be environment variables (empty, or containing `=` or NUL).
+pub(crate) fn read_environment(lua: &Lua) -> Vec<(String, String)> {
+    let Ok(spitfire) = lua.globals().get::<Table>("spitfire") else {
+        return Vec::new();
+    };
+    let Ok(t) = spitfire.get::<Table>("environment") else {
+        return Vec::new();
+    };
+    let mut vars = Vec::new();
+    for pair in t.pairs::<mlua::Value, mlua::Value>().flatten() {
+        match pair {
+            (mlua::Value::String(name), mlua::Value::String(value)) => {
+                let (Ok(name), Ok(value)) = (name.to_str(), value.to_str()) else {
+                    continue;
+                };
+                let (name, value) = (name.to_string(), value.to_string());
+                if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
+                    warn!(
+                        name,
+                        "spitfire.environment: not a valid variable, skipping it"
+                    );
+                    continue;
+                }
+                vars.push((name, value));
+            }
+            _ => warn!("spitfire.environment: names and values must be strings, skipping one"),
+        }
+    }
+    vars.sort();
+    vars
+}
+
 /// `spitfire.shadow` — see `ShadowConfig`. Invalid fields keep their
 /// defaults, with a warning.
 pub(crate) fn read_shadow(lua: &Lua) -> ShadowConfig {
