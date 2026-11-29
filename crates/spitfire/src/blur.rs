@@ -315,7 +315,12 @@ pub fn capture_backdrop<R>(
     scale: Scale<f64>,
 ) -> Option<(GlesTexture, Size<i32, Physical>)>
 where
-    R: Renderer + ImportAll + ImportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     let mode = output.current_mode()?;

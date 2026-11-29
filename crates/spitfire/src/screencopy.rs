@@ -446,7 +446,13 @@ pub fn service_pending_captures<R>(
     // trait-solving cycle ("cycle detected when computing the bounds for
     // type parameter R") — a fixed, unrelated `GlesTexture` sidesteps both
     // problems at once.
-    R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     if state.pending.is_empty() {
@@ -508,7 +514,13 @@ fn capture_one<R>(
 ) where
     // See `service_pending_captures`'s doc comment for why the offscreen
     // target is a fixed `GlesTexture`.
-    R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     let PendingCapture {
@@ -624,7 +636,13 @@ pub(crate) fn render_and_copy<R>(
 where
     // See `service_pending_captures`'s doc comment for why the offscreen
     // target is a fixed `GlesTexture`.
-    R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     // Fresh, throwaway caches — screencopy is an occasional manual capture,

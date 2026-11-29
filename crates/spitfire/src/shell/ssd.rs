@@ -50,6 +50,17 @@ pub struct WindowState {
     /// generic "protect against accidental translucency" default on
     /// purpose, for exactly the windows that asked for it.
     pub blur: bool,
+    /// `spitfire.border.radius` for this window this frame (0 when it is
+    /// fullscreen): its content is clipped to that rounded rectangle. See
+    /// `crate::clip`; synced by `crate::clip::sync_corner_radius`.
+    pub corner_radius: i32,
+    /// One-pixel textures standing in for this window's solid fills
+    /// (backdrop, title bar) when it is clipped, keyed by BGRA color: a
+    /// solid fill can't take a texture shader. See `crate::clip`.
+    pub solid_textures: Vec<(
+        [u8; 4],
+        smithay::backend::renderer::element::memory::MemoryRenderBuffer,
+    )>,
 }
 
 #[derive(Debug, Clone)]
@@ -260,6 +271,8 @@ impl WindowElement {
                 },
                 backdrop: SolidColorBuffer::default(),
                 blur: false,
+                corner_radius: 0,
+                solid_textures: Vec::new(),
             })
         });
 

@@ -47,6 +47,8 @@ use crate::{
 };
 use std::sync::Mutex;
 
+use crate::clip::ClipRenderer;
+
 smithay::backend::renderer::element::render_elements! {
     pub CustomRenderElements<R> where
         R: ImportAll + ImportMem;
@@ -128,7 +130,7 @@ pub fn cursor_and_dnd_elements<R>(
     scale: Scale<f64>,
 ) -> Vec<CustomRenderElements<R>>
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
     R::TextureId: Clone + Send + 'static,
 {
     let mut elements = Vec::new();
@@ -503,7 +505,7 @@ pub fn border_elements_for<R>(
     renderer: &mut R,
 ) -> Vec<CustomRenderElements<R>>
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
     R::TextureId: Send + Clone + 'static,
 {
     if width <= 0 {
@@ -601,7 +603,7 @@ where
 }
 
 smithay::backend::renderer::element::render_elements! {
-    pub OutputRenderElements<R, E> where R: ImportAll + ImportMem;
+    pub OutputRenderElements<R, E> where R: ImportAll + ImportMem + ClipRenderer;
     Space=SpaceRenderElements<R, E>,
     Window=Wrap<E>,
     Custom=CustomRenderElements<R>,
@@ -636,8 +638,10 @@ smithay::backend::renderer::element::render_elements! {
     Blur=MemoryRenderBufferRenderElement<R>,
 }
 
-impl<R: Renderer + ImportAll + ImportMem, E: RenderElement<R> + std::fmt::Debug> std::fmt::Debug
-    for OutputRenderElements<R, E>
+impl<
+        R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
+        E: RenderElement<R> + std::fmt::Debug,
+    > std::fmt::Debug for OutputRenderElements<R, E>
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -658,8 +662,8 @@ pub fn space_preview_elements<'a, R, C>(
     output: &'a Output,
 ) -> impl Iterator<Item = C> + 'a
 where
-    R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + 'static,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
+    R::TextureId: Send + Clone + 'static,
     C: From<CropRenderElement<RelocateRenderElement<RescaleRenderElement<WindowRenderElement<R>>>>>
         + 'a,
 {
@@ -728,7 +732,7 @@ pub(crate) fn overview_elements<R>(
     Color32F,
 )
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
     R::TextureId: Send + Clone + 'static,
 {
     let scale: Scale<f64> = output.current_scale().fractional_scale().into();
@@ -855,7 +859,7 @@ pub(crate) fn layer_shell_elements<R>(
     blur_backdrops: &[crate::blur::BlurBackdrop],
 ) -> Vec<OutputRenderElements<R, WindowRenderElement<R>>>
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
     R::TextureId: Send + Clone + 'static,
 {
     let layer_map = layer_map_for_output(output);
@@ -1089,7 +1093,7 @@ pub fn output_elements<R>(
     Color32F,
 )
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
     R::TextureId: Send + Clone + 'static,
 {
     if let LockView::Locked(lock_surface) = lock_view {
@@ -1447,7 +1451,7 @@ pub(crate) fn render_output<'a, 'd, R>(
     blur_backdrops: &[crate::blur::BlurBackdrop],
 ) -> Result<RenderOutputResult<'d>, OutputDamageTrackerError<R::Error>>
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: Renderer + ImportAll + ImportMem + crate::clip::ClipRenderer,
     R::TextureId: Send + Clone + 'static,
 {
     let (elements, clear_color) = if let Some(scene) = overview.filter(|_| !lock_view.is_locked()) {

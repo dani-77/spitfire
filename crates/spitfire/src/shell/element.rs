@@ -1,11 +1,15 @@
 use std::{borrow::Cow, time::Duration};
 
 use smithay::{
+    backend::allocator::Fourcc,
     backend::input::InputTime,
     backend::renderer::{
+        buffer_dimensions, buffer_y_inverted,
         element::{
-            solid::SolidColorRenderElement, surface::WaylandSurfaceRenderElement, AsRenderElements,
-            Kind,
+            memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+            solid::SolidColorRenderElement,
+            surface::WaylandSurfaceRenderElement,
+            AsRenderElements, Element as _, Id, Kind,
         },
         ImportAll, ImportMem, Renderer, Texture,
     },
@@ -32,9 +36,12 @@ use smithay::{
     render_elements,
     utils::{
         user_data::UserDataMap, IsAlive, Logical, Physical, Point, Rectangle, Scale, Serial, Size,
+        Transform,
     },
     wayland::{
-        compositor::{with_states, SurfaceData as WlSurfaceData},
+        compositor::{
+            with_states, with_surface_tree_downward, SurfaceData as WlSurfaceData, TraversalAction,
+        },
         dmabuf::DmabufFeedback,
         seat::WaylandFocus,
         shell::xdg::{SurfaceCachedState, XdgToplevelSurfaceData},
@@ -42,7 +49,12 @@ use smithay::{
 };
 
 use super::ssd::{BG_COLOR, HEADER_BAR_HEIGHT};
-use crate::{focus::PointerFocusTarget, state::Backend, SpitfireState};
+use crate::{
+    clip::{ClipRenderer, Clipped},
+    focus::PointerFocusTarget,
+    state::Backend,
+    SpitfireState,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowElement(pub Window);
@@ -604,9 +616,13 @@ impl SpaceElement for WindowElement {
 }
 
 render_elements!(
-    pub WindowRenderElement<R> where R: ImportAll + ImportMem;
+    pub WindowRenderElement<R> where R: ImportAll + ImportMem + ClipRenderer;
     Window=WaylandSurfaceRenderElement<R>,
     Decoration=SolidColorRenderElement,
+    // spitfire.border.radius: the window's surfaces and backdrop, clipped
+    // to its rounded corners. See `crate::clip`.
+    Clipped=Clipped<WaylandSurfaceRenderElement<R>>,
+    ClippedBackdrop=Clipped<MemoryRenderBufferRenderElement<R>>,
 );
 
 impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
@@ -614,6 +630,8 @@ impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
         match self {
             Self::Window(arg0) => f.debug_tuple("Window").field(arg0).finish(),
             Self::Decoration(arg0) => f.debug_tuple("Decoration").field(arg0).finish(),
+            Self::Clipped(arg0) => f.debug_tuple("Clipped").field(arg0).finish(),
+            Self::ClippedBackdrop(arg0) => f.debug_tuple("ClippedBackdrop").field(arg0).finish(),
             Self::_GenericCatcher(arg0) => f.debug_tuple("_GenericCatcher").field(arg0).finish(),
         }
     }
@@ -621,8 +639,8 @@ impl<R: Renderer> std::fmt::Debug for WindowRenderElement<R> {
 
 impl<R> AsRenderElements<R> for WindowElement
 where
-    R: Renderer + ImportAll + ImportMem,
-    R::TextureId: Clone + Texture + 'static,
+    R: Renderer + ImportAll + ImportMem + ClipRenderer,
+    R::TextureId: Send + Clone + Texture + 'static,
 {
     type RenderElement = WindowRenderElement<R>;
 
@@ -661,38 +679,169 @@ where
             ))
         };
 
-        if self.decoration_state().is_ssd && !window_bbox.is_empty() {
-            let window_geo = SpaceElement::geometry(&self.0);
+        let geo = SpaceElement::geometry(&self.0);
+        // The window's on-screen rectangle (physical), title bar included
+        // when spitfire draws one: what `spitfire.border.radius` rounds.
+        let mut rect: Rectangle<f64, Physical> = Rectangle::new(
+            location.to_f64() + geo.loc.to_f64().to_physical(scale),
+            geo.size.to_f64().to_physical(scale),
+        );
+        let vec: Vec<WindowRenderElement<R>> =
+            if self.decoration_state().is_ssd && !window_bbox.is_empty() {
+                let window_geo = geo;
 
-            let mut vec = {
-                let mut state = self.decoration_state();
-                state.header_bar.redraw(window_geo.size.w as u32);
-                AsRenderElements::<R>::render_elements::<WindowRenderElement<R>>(
-                    &state.header_bar,
-                    renderer,
-                    location,
-                    scale,
-                    alpha,
-                )
+                let mut vec = {
+                    let mut state = self.decoration_state();
+                    state.header_bar.redraw(window_geo.size.w as u32);
+                    AsRenderElements::<R>::render_elements::<WindowRenderElement<R>>(
+                        &state.header_bar,
+                        renderer,
+                        location,
+                        scale,
+                        alpha,
+                    )
+                };
+
+                let header = (scale.y * HEADER_BAR_HEIGHT as f64) as i32;
+                location.y += header;
+                rect = Rectangle::new(
+                    location.to_f64() - Point::from((0.0, header as f64)),
+                    (
+                        window_geo.size.w as f64 * scale.x,
+                        window_geo.size.h as f64 * scale.y + header as f64,
+                    )
+                        .into(),
+                );
+
+                let window_elements: Vec<WindowRenderElement<R>> =
+                    AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha);
+                vec.extend(window_elements);
+                if !skip_backdrop {
+                    vec.push(backdrop_element(location, window_geo.size));
+                }
+                vec
+            } else {
+                let content_size = geo.size;
+                let mut vec: Vec<WindowRenderElement<R>> =
+                    AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha);
+                if !skip_backdrop {
+                    vec.push(backdrop_element(location, content_size));
+                }
+                vec
             };
 
-            location.y += (scale.y * HEADER_BAR_HEIGHT as f64) as i32;
+        let radius = self.decoration_state().corner_radius;
+        let program = (radius > 0)
+            .then(|| crate::clip::clip_program(renderer))
+            .flatten();
+        let Some(program) = program else {
+            return vec.into_iter().map(C::from).collect();
+        };
+        self.clip_elements(vec, renderer, program, scale, rect, radius as f64 * scale.x)
+            .into_iter()
+            .map(C::from)
+            .collect()
+    }
+}
 
-            let window_elements: Vec<WindowRenderElement<R>> =
-                AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha);
-            vec.extend(window_elements);
-            if !skip_backdrop {
-                vec.push(backdrop_element(location, window_geo.size));
-            }
-            vec.into_iter().map(C::from).collect()
-        } else {
-            let content_size = SpaceElement::geometry(&self.0).size;
-            let mut vec: Vec<WindowRenderElement<R>> =
-                AsRenderElements::render_elements(&self.0, renderer, location, scale, alpha);
-            if !skip_backdrop {
-                vec.push(backdrop_element(location, content_size));
-            }
-            vec.into_iter().map(C::from).collect()
+impl WindowElement {
+    /// `spitfire.border.radius`: clips the toplevel's own surfaces (not its
+    /// popups) and spitfire's own solid fills for it (backdrop, title bar)
+    /// to its rounded rectangle. Solid fills can't take a texture shader,
+    /// so they become one-pixel textures of the same color, stretched.
+    /// See `crate::clip`.
+    fn clip_elements<R>(
+        &self,
+        elements: Vec<WindowRenderElement<R>>,
+        renderer: &mut R,
+        program: smithay::backend::renderer::gles::GlesTexProgram,
+        scale: Scale<f64>,
+        rect: Rectangle<f64, Physical>,
+        radius: f64,
+    ) -> Vec<WindowRenderElement<R>>
+    where
+        R: Renderer + ImportAll + ImportMem + ClipRenderer,
+        R::TextureId: Send + Clone + Texture + 'static,
+    {
+        let mut tree = Vec::new();
+        if let Some(surface) = self.wl_surface() {
+            with_surface_tree_downward(
+                &surface,
+                (),
+                |_, _, _| TraversalAction::DoChildren(()),
+                |surface, _, _| tree.push(Id::from_wayland_resource(surface)),
+                |_, _, _| true,
+            );
         }
+        elements
+            .into_iter()
+            .map(|element| match element {
+                WindowRenderElement::Window(surface) if tree.contains(surface.id()) => {
+                    let dims = buffer_dimensions(surface.buffer());
+                    let y_inverted = buffer_y_inverted(surface.buffer()).unwrap_or(false);
+                    match dims {
+                        Some(dims) => WindowRenderElement::Clipped(Clipped::new(
+                            surface,
+                            program.clone(),
+                            scale,
+                            rect,
+                            radius,
+                            dims,
+                            y_inverted,
+                        )),
+                        None => WindowRenderElement::Window(surface),
+                    }
+                }
+                WindowRenderElement::Decoration(solid) => {
+                    let color = solid.color();
+                    let px = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    let key = [px(color.b()), px(color.g()), px(color.r()), px(color.a())];
+                    let buffer = {
+                        let mut state = self.decoration_state();
+                        match state.solid_textures.iter().find(|(k, _)| *k == key) {
+                            Some((_, buffer)) => buffer.clone(),
+                            None => {
+                                let buffer = MemoryRenderBuffer::from_slice(
+                                    &key,
+                                    Fourcc::Argb8888,
+                                    (1, 1),
+                                    1,
+                                    Transform::Normal,
+                                    None,
+                                );
+                                if state.solid_textures.len() >= 8 {
+                                    state.solid_textures.remove(0);
+                                }
+                                state.solid_textures.push((key, buffer.clone()));
+                                buffer
+                            }
+                        }
+                    };
+                    let geometry = solid.geometry(scale);
+                    let size = geometry.size.to_f64().to_logical(scale).to_i32_round();
+                    match MemoryRenderBufferRenderElement::from_buffer(
+                        renderer,
+                        geometry.loc.to_f64(),
+                        &buffer,
+                        Some(solid.alpha()),
+                        None,
+                        Some(size),
+                        Kind::Unspecified,
+                    ) {
+                        Ok(texture) => WindowRenderElement::ClippedBackdrop(Clipped::new(
+                            texture,
+                            program.clone(),
+                            scale,
+                            rect,
+                            radius,
+                            (1, 1).into(),
+                            false,
+                        )),
+                        Err(_) => WindowRenderElement::Decoration(solid),
+                    }
+                }
+                other => other,
+            })
+            .collect()
     }
 }

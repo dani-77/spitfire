@@ -7,6 +7,7 @@ pub mod blur;
 // cursor handed to X11 clients that don't set their own) and by the
 // DRM/KMS backend (the only backends that ever have to draw the cursor
 // themselves; a nested winit window gets it for free from the host).
+pub mod clip;
 #[cfg(any(feature = "xwayland", feature = "udev"))]
 pub mod cursor;
 pub mod drawing;

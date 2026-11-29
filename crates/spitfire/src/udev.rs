@@ -122,6 +122,19 @@ type UdevRenderer<'a> = MultiRenderer<
     GbmGlesBackend<GlesRenderer, DrmDeviceFd>,
 >;
 
+// Rounded window corners (`crate::clip`) need the GLES frame under the
+// MultiRenderer's own.
+impl crate::clip::ClipRenderer for UdevRenderer<'_> {
+    fn clip_gles_renderer(&mut self) -> Option<&mut GlesRenderer> {
+        Some(self.as_mut())
+    }
+    fn clip_gles_frame<'a, 'f, 'b>(
+        frame: &'a mut Self::Frame<'f, 'b>,
+    ) -> Option<&'a mut smithay::backend::renderer::gles::GlesFrame<'f, 'b>> {
+        Some(frame.as_mut())
+    }
+}
+
 #[derive(Debug, PartialEq)]
 struct UdevOutputId {
     device_id: DrmNode,
@@ -1651,6 +1664,7 @@ impl SpitfireState<UdevData> {
         // Must run before the real frame's own `render_surface` call below
         // — see winit.rs's identical call site for why.
         crate::blur::sync_blur_flags(&self.space, &output, &blur_windows);
+        crate::clip::sync_corner_radius(&self.space, &output, border.radius);
         let mut blur_backdrops: Vec<crate::blur::BlurBackdrop> = Vec::new();
         if overview.is_none() && !blur_windows.is_empty() {
             let mut backdrop_border_cache = RectCache::default();

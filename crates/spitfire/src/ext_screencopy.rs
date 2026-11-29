@@ -824,7 +824,13 @@ pub fn service_pending_captures<R>(
 ) where
     // See `crate::screencopy::service_pending_captures`'s doc comment for
     // why the offscreen target is a fixed `GlesTexture`.
-    R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     if state.pending.is_empty() {
@@ -893,7 +899,13 @@ fn capture_one<R>(
     border_inactive: Color32F,
     capture: PendingCapture,
 ) where
-    R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     let PendingCapture {
@@ -1012,7 +1024,13 @@ fn render_window_and_copy<R>(
     buffer: &WlBuffer,
 ) -> Result<Size<i32, Physical>, String>
 where
-    R: Renderer + ImportAll + ImportMem + ExportMem + Offscreen<GlesTexture> + Bind<GlesTexture>,
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
     if !window.alive() {
