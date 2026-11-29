@@ -7,7 +7,13 @@ use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, 
 use spitfire_ipc::{Request, Response};
 use tracing::{error, info, warn};
 
-use crate::state::{Backend, SpitfireState};
+use smithay::utils::IsAlive;
+
+use crate::{
+    focus::KeyboardFocusTarget,
+    shell::WindowElement,
+    state::{Backend, SpitfireState},
+};
 
 /// Binds the control socket and registers it on `handle`. Each accepted
 /// connection is handled to completion synchronously inside the callback —
@@ -146,14 +152,42 @@ fn handle_request<BackendData: Backend + 'static>(
             Response::ok_data(serde_json::Value::Array(workspaces))
         }
 
+        Request::ToggleOverview => {
+            state.toggle_overview();
+            Response::ok()
+        }
+
         Request::ListWindows => {
+            let focused = match state.seat.get_keyboard().and_then(|kb| kb.current_focus()) {
+                Some(KeyboardFocusTarget::Window(w)) => Some(WindowElement(w)),
+                _ => None,
+            };
+            let workspace_of = |window: &WindowElement| {
+                state
+                    .workspaces
+                    .iter()
+                    .position(|ws| ws.tiling.windows().contains(window))
+                    .or_else(|| {
+                        let (_, id) = state.minimized.iter().find(|(w, _)| w == window)?;
+                        state.workspaces.index_of(*id)
+                    })
+                    .map(|i| i + 1)
+            };
             let windows: Vec<_> = state
-                .space
-                .elements()
+                .all_windows()
+                .into_iter()
+                .filter(|window| window.alive())
                 .map(|window| {
+                    let geometry = state.space.element_geometry(&window);
                     serde_json::json!({
                         "app_id": window.app_id(),
                         "title": window.title(),
+                        "workspace": workspace_of(&window),
+                        "focused": focused.as_ref() == Some(&window),
+                        "minimized": state.minimized.iter().any(|(w, _)| *w == window),
+                        "geometry": geometry.map(|g| serde_json::json!({
+                            "x": g.loc.x, "y": g.loc.y, "w": g.size.w, "h": g.size.h,
+                        })),
                     })
                 })
                 .collect();

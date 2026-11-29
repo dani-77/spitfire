@@ -12,7 +12,11 @@ pub enum Request {
     Quit,
     /// `spitfirectl layout <tile|floating|fibonacci|monocle>`.
     SetLayout { mode: String },
-    /// `spitfirectl list-windows`.
+    /// `spitfirectl overview` — same as `spitfire.workspace.toggle_overview()`.
+    ToggleOverview,
+    /// `spitfirectl list-windows` — every window, on any workspace or
+    /// minimized, with its workspace, focus/minimized state and (when
+    /// shown) its geometry.
     ListWindows,
     /// `spitfirectl list-outputs`.
     ListOutputs,

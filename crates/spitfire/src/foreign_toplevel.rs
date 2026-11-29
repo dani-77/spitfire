@@ -56,13 +56,14 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
     /// Every currently-open window, regardless of which workspace it's on
     /// or whether it's stashed in a scratchpad slot — see this module's doc
     /// comment for why `Space::elements()` alone is the wrong source here.
-    fn all_windows(&self) -> Vec<WindowElement> {
+    pub(crate) fn all_windows(&self) -> Vec<WindowElement> {
         let mut windows: Vec<WindowElement> = self
             .workspaces
             .iter()
             .flat_map(|ws| ws.tiling.windows().iter().cloned())
             .collect();
         windows.extend(self.scratchpad.clone());
+        windows.extend(self.minimized.iter().map(|(w, _)| w.clone()));
         windows.extend(
             self.named_scratchpads
                 .values()

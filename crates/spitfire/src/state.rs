@@ -177,6 +177,10 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// `spitfire.scratchpad.toggle(name, ...)`'s named slots, keyed by
     /// `name`. See `SpitfireState::toggle_named_scratchpad` (workspace.rs).
     pub named_scratchpads: std::collections::HashMap<String, crate::workspace::NamedScratchpad>,
+    /// Minimized windows, each with the workspace it was minimized from:
+    /// unmapped and out of every workspace's tiling order until restored.
+    /// See `SpitfireState::minimize_window` (workspace.rs).
+    pub minimized: Vec<(WindowElement, crate::workspace::WorkspaceId)>,
     /// Phase 5: `ext-workspace-v1` protocol state, kept in sync with
     /// `workspaces` — see `crate::ext_workspace`.
     pub ext_workspace_state: crate::ext_workspace::ExtWorkspaceState,
@@ -206,6 +210,10 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
         WindowElement,
         smithay::wayland::foreign_toplevel_list::ForeignToplevelHandle,
     )>,
+    /// `wlr-foreign-toplevel-management-unstable-v1` — lets a dock or
+    /// taskbar list, activate, minimize and close windows. See
+    /// `crate::wlr_foreign_toplevel`.
+    pub wlr_foreign_toplevel_state: crate::wlr_foreign_toplevel::WlrForeignToplevelState,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
     /// compiled once, lazily, and reused every frame after. See
     /// `crate::blur`.
@@ -914,6 +922,8 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         let ext_workspace_state = crate::ext_workspace::ExtWorkspaceState::new::<Self>(&dh);
         let screencopy_state = crate::screencopy::ScreencopyState::new::<Self>(&dh);
         let ext_screencopy_state = crate::ext_screencopy::ExtScreencopyState::new::<Self>(&dh);
+        let wlr_foreign_toplevel_state =
+            crate::wlr_foreign_toplevel::WlrForeignToplevelState::new::<Self>(&dh);
         let foreign_toplevel_list_state =
             smithay::wayland::foreign_toplevel_list::ForeignToplevelListState::new::<Self>(&dh);
 
@@ -924,11 +934,13 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             workspaces,
             scratchpad: None,
             named_scratchpads: std::collections::HashMap::new(),
+            minimized: Vec::new(),
             ext_workspace_state,
             screencopy_state,
             ext_screencopy_state,
             foreign_toplevel_list_state,
             foreign_toplevel_handles: Vec::new(),
+            wlr_foreign_toplevel_state,
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,
             socket_name,

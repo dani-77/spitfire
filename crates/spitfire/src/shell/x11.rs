@@ -173,6 +173,8 @@ impl<BackendData: Backend + 'static> XwmHandler for SpitfireState<BackendData> {
                 ws.tiling.remove(&elem);
             }
         }
+        self.minimized
+            .retain(|(w, _)| w.0.x11_surface() != Some(&window));
         if !window.is_override_redirect() {
             window.set_mapped(false).unwrap();
         }

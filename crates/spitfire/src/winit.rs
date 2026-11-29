@@ -672,6 +672,7 @@ pub fn run_winit() {
             state.arrange_tiling();
             state.space.refresh();
             state.sync_foreign_toplevels();
+            state.sync_wlr_foreign_toplevels();
             state.popups.cleanup();
             display_handle.flush_clients().unwrap();
         }

@@ -195,6 +195,10 @@ impl WindowElement {
     /// a chance to send it). Used by window rules (`spitfire.rule`) and
     /// `spitfirectl list-windows`.
     pub fn app_id(&self) -> Option<String> {
+        #[cfg(feature = "xwayland")]
+        if let Some(surface) = self.0.x11_surface() {
+            return Some(surface.class()).filter(|class| !class.is_empty());
+        }
         let surface = self.wl_surface()?;
         with_states(&surface, |states| {
             states
@@ -207,6 +211,10 @@ impl WindowElement {
 
     /// The title set by the client via `xdg_toplevel.set_title`, if any.
     pub fn title(&self) -> Option<String> {
+        #[cfg(feature = "xwayland")]
+        if let Some(surface) = self.0.x11_surface() {
+            return Some(surface.title()).filter(|title| !title.is_empty());
+        }
         let surface = self.wl_surface()?;
         with_states(&surface, |states| {
             states

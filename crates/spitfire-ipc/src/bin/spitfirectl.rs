@@ -12,7 +12,8 @@ fn usage() -> ! {
          \x20 quit                   quit the compositor\n\
          \x20 layout <mode>          tile | floating | fibonacci | monocle\n\
          \x20 workspace focus <n>    switch to workspace n (1-based)\n\
-         \x20 list-windows           list mapped windows as JSON\n\
+         \x20 overview               toggle the workspace overview\n\
+         \x20 list-windows           list every window as JSON\n\
          \x20 list-outputs           list outputs as JSON\n\
          \x20 list-workspaces        list workspaces as JSON\n"
     );
@@ -44,6 +45,7 @@ fn main() {
                 usage();
             }
         },
+        Some("overview") => Request::ToggleOverview,
         Some("list-windows") => Request::ListWindows,
         Some("list-outputs") => Request::ListOutputs,
         Some("list-workspaces") => Request::ListWorkspaces,

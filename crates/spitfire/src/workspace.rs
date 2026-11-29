@@ -455,6 +455,115 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         }
     }
 
+    /// Minimizes `window`: unmaps it and takes it out of its workspace's
+    /// tiling order, remembering that workspace so `unminimize_window`
+    /// can put it back. Keyboard focus moves on through the usual
+    /// `refocus_if_dangling` path in `arrange_tiling`. A no-op for a
+    /// window that isn't on any workspace (already minimized, or stashed
+    /// in a scratchpad slot).
+    pub fn minimize_window(&mut self, window: &WindowElement) {
+        let Some(idx) = self
+            .workspaces
+            .iter()
+            .position(|ws| ws.tiling.windows().contains(window))
+        else {
+            return;
+        };
+        let id = self.workspaces.get(idx).map(|ws| ws.id).unwrap();
+        remember_window_location(window, self.space.element_location(window));
+        if let Some(ws) = self.workspaces.get_mut(idx) {
+            ws.tiling.remove(window);
+        }
+        self.space.unmap_elem(window);
+        self.minimized.push((window.clone(), id));
+        self.arrange_tiling();
+        self.sync_ext_workspace_state();
+    }
+
+    /// Puts a minimized `window` back on the workspace it was minimized
+    /// from (the active one if that workspace is gone). With `focus`, it
+    /// also switches to that workspace and focuses the window. A no-op
+    /// for a window that isn't minimized.
+    pub fn unminimize_window(&mut self, window: &WindowElement, focus: bool) {
+        let Some(pos) = self.minimized.iter().position(|(w, _)| w == window) else {
+            return;
+        };
+        let (window, id) = self.minimized.remove(pos);
+        let idx = self
+            .workspaces
+            .index_of(id)
+            .unwrap_or_else(|| self.workspaces.active_index());
+        if let Some(ws) = self.workspaces.get_mut(idx) {
+            ws.tiling.push(window.clone());
+        }
+        if focus {
+            self.activate_window(&window);
+        } else {
+            if idx == self.workspaces.active_index() {
+                self.restore_floating_locations();
+            }
+            self.arrange_tiling();
+            self.sync_ext_workspace_state();
+        }
+    }
+
+    /// Brings `window` to the front: restores it if minimized, switches to
+    /// its workspace if another one is shown, raises it and gives it the
+    /// keyboard. Used by `wlr-foreign-toplevel-management` (a dock's
+    /// "focus this window").
+    pub fn activate_window(&mut self, window: &WindowElement) {
+        if !window.alive() || self.locked {
+            return;
+        }
+        if self.minimized.iter().any(|(w, _)| w == window) {
+            self.unminimize_window(window, true);
+            return;
+        }
+        let Some(idx) = self
+            .workspaces
+            .iter()
+            .position(|ws| ws.tiling.windows().contains(window))
+        else {
+            return;
+        };
+        if idx != self.workspaces.active_index() {
+            self.switch_workspace(idx);
+        } else {
+            self.restore_floating_locations();
+            self.arrange_tiling();
+        }
+        if self.space.element_location(window).is_none() {
+            return;
+        }
+        self.space.raise_element(window, true);
+        #[cfg(feature = "xwayland")]
+        if let (Some(xwm), Some(surface)) = (self.xwm.as_mut(), window.0.x11_surface()) {
+            let _ = xwm.raise_window(surface);
+        }
+        self.raise_floating_windows();
+        if let Some(keyboard) = self.seat.get_keyboard() {
+            keyboard.set_focus(
+                self,
+                Some(window.clone().into()),
+                SERIAL_COUNTER.next_serial(),
+            );
+        }
+        self.ext_workspace_state.urgent.retain(|w| w != window);
+        self.sync_ext_workspace_state();
+    }
+
+    /// Closes `window` the way `close_focused_window` closes the focused
+    /// one.
+    pub fn close_window(&mut self, window: &WindowElement) {
+        match window.0.underlying_surface() {
+            WindowSurface::Wayland(w) => w.send_close(),
+            #[cfg(feature = "xwayland")]
+            WindowSurface::X11(w) => {
+                let _ = w.close();
+            }
+        }
+    }
+
     /// `spitfire.window.focus_next()` / `.focus_prev()` — dwm-style
     /// MODKEY+j/k: moves keyboard focus to the next/previous window in the
     /// active workspace's tiling order (wraps around). If nothing was
