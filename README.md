@@ -19,9 +19,13 @@ the window manager.
 
 ## Features
 
-- **Four layouts**, switchable per workspace at any time: `tile` (master-stack, like
-  dwm), `floating`, `fibonacci` (spiral split), and `monocle` (one window at a time,
-  full-screen).
+- **Five layouts**, switchable per workspace at any time: `tile` (master-stack, like
+  dwm), `floating`, `fibonacci` (spiral split), `monocle` (one window at a time,
+  full-screen), and `scroller` — niri's scrolling "paper" layout: every window a
+  full-height column on a strip that scrolls to keep the focused one in view, new
+  windows opening right after the focused one. `spitfire.window.cycle_width()` steps a
+  column through `spitfire.scroller.widths` (niri's Mod+R), and
+  `spitfire.scroller.default_width` sets a new column's width.
 - **One config file** (`~/.config/spitfire/config.lua`) — keybindings, colors, gaps,
   keyboard layout, autostart apps, all in one place, reloaded live with a keypress. A
   mistake in it never goes unnoticed: spitfire shows the error and its line at the top

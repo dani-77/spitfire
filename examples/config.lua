@@ -45,6 +45,12 @@ spitfire.anim = { enabled = true, duration = 150 } -- pop-in on open, tween on r
 -- spitfire.bind("Mod4+Shift", "slash", function() spitfire.hotkeys() end, "Show these hotkeys")
 -- spitfire.bind("Mod4+Shift", "f", function() spitfire.window.toggle_fullscreen() end, "Fullscreen")
 
+-- The scrolling ("paper") layout, spitfire.layout.set("scroller"): each
+-- window a column of default_width (a fraction of the usable width);
+-- cycle_width() steps the focused one through widths, as niri's Mod+R.
+-- spitfire.scroller = { default_width = 0.5, widths = { 1/3, 1/2, 2/3 } }
+-- spitfire.bind("Mod4", "r", function() spitfire.window.cycle_width() end, "Column width")
+
 -- Variables every app spitfire starts inherits (and D-Bus-activated ones).
 -- spitfire.environment = {
 --   QT_QPA_PLATFORMTHEME = "gtk3",

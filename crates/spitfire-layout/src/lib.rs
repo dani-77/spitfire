@@ -1,4 +1,5 @@
-//! spitfire's layout engine — tile, floating, fibonacci, monocle.
+//! spitfire's layout engine — tile, floating, fibonacci, monocle and
+//! scroller.
 //!
 //! Deliberately free of any Wayland/Smithay dependency: `arrange()` is a
 //! pure function over a list of windows and an area, testable with
@@ -10,6 +11,7 @@ mod fibonacci;
 mod geometry;
 mod monocle;
 mod params;
+pub mod scroller;
 mod tile;
 
 pub use geometry::Rect;
@@ -47,6 +49,17 @@ pub fn arrange<W: Clone>(
             fibonacci::arrange(windows.len(), area, params.gaps.outer, params.gaps.inner)
         }
         LayoutMode::Monocle => monocle::arrange(windows.len(), area, params.gaps.outer),
+        // Without per-window widths or a focused window to follow: half
+        // the area each, from the start. spitfire itself calls
+        // `scroller::arrange` with both.
+        LayoutMode::Scroller => scroller::arrange(
+            &vec![0.5; windows.len()],
+            area,
+            params.gaps.outer,
+            params.gaps.inner,
+            None,
+            &mut 0,
+        ),
     };
     debug_assert_eq!(rects.len(), windows.len());
     Some(windows.iter().cloned().zip(rects).collect())

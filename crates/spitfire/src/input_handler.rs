@@ -256,6 +256,14 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 self.toggle_fullscreen_focused();
             }
 
+            ConfigCommand::WindowCycleWidth => {
+                self.cycle_focused_column_width();
+            }
+
+            ConfigCommand::WindowSetWidth(width) => {
+                self.set_focused_column_width(width);
+            }
+
             ConfigCommand::WindowFocusNext => {
                 self.cycle_window_focus(true);
             }

@@ -156,7 +156,7 @@ fn handle_request<BackendData: Backend + 'static>(
                 Response::ok()
             }
             None => Response::err(format!(
-                "unknown layout mode '{mode}' (expected tile, floating, fibonacci, or monocle)"
+                "unknown layout mode '{mode}' (expected tile, floating, fibonacci, monocle or scroller)"
             )),
         },
 
@@ -284,6 +284,7 @@ fn parse_layout_mode(name: &str) -> Option<spitfire_layout::LayoutMode> {
         "floating" => Some(LayoutMode::Floating),
         "fibonacci" | "spiral" => Some(LayoutMode::Fibonacci),
         "monocle" => Some(LayoutMode::Monocle),
+        "scroller" | "scrolling" | "paper" => Some(LayoutMode::Scroller),
         _ => None,
     }
 }

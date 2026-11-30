@@ -229,6 +229,26 @@ impl Default for OutputConfig {
     }
 }
 
+/// `spitfire.scroller = { default_width = 0.5, widths = { 1/3, 1/2, 2/3 } }`
+/// — the scrolling ("paper") layout: the width a new window's column gets
+/// (a fraction of the usable width) and the widths
+/// `spitfire.window.cycle_width()` steps through, as Niri's
+/// default-column-width and preset-column-widths.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScrollerConfig {
+    pub default_width: f64,
+    pub widths: Vec<f64>,
+}
+
+impl Default for ScrollerConfig {
+    fn default() -> Self {
+        ScrollerConfig {
+            default_width: 0.5,
+            widths: vec![1.0 / 3.0, 0.5, 2.0 / 3.0],
+        }
+    }
+}
+
 /// How a monitor's image is turned, as wl_output names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputTransform {
@@ -366,6 +386,8 @@ pub struct Config {
     pub anim: AnimConfig,
     pub blur: BlurConfig,
     pub shadow: ShadowConfig,
+    /// `spitfire.scroller` — see `ScrollerConfig`.
+    pub scroller: ScrollerConfig,
     /// `spitfire.outputs` — per-monitor settings. See `OutputSpec`.
     pub outputs: Vec<OutputSpec>,
     /// `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3", ... }` —
@@ -444,6 +466,7 @@ impl Config {
         let shadow = api::read_shadow(&lua);
         let environment = api::read_environment(&lua);
         let outputs = api::read_outputs(&lua);
+        let scroller = api::read_scroller(&lua);
         // Can't `Rc::try_unwrap` here: the `spitfire.autostart` closure kept
         // inside `lua` holds a live reference to this Rc for as long as
         // `lua` exists. `autostart` only ever gets filled in the script's
@@ -467,6 +490,7 @@ impl Config {
             anim,
             blur,
             shadow,
+            scroller,
             outputs,
             environment,
             workspace,
@@ -684,6 +708,16 @@ mod tests {
         assert_eq!(load_str("").blur.radius, 20);
         let config = load_str(r#"spitfire.blur = { radius = 8 }"#);
         assert_eq!(config.blur.radius, 8);
+    }
+
+    #[test]
+    fn scroller_defaults_and_reads() {
+        assert_eq!(load_str("").scroller, ScrollerConfig::default());
+        let config =
+            load_str(r#"spitfire.scroller = { default_width = 0.6, widths = { 0.25, 0.75, 2 } }"#);
+        assert_eq!(config.scroller.default_width, 0.6);
+        // Out-of-range widths are dropped.
+        assert_eq!(config.scroller.widths, vec![0.25, 0.75]);
     }
 
     #[test]

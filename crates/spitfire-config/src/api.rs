@@ -18,7 +18,8 @@ use crate::{
     rule::WindowRule,
     wheel::{WheelBind, WheelDirection},
     AnimConfig, BarConfig, BlurConfig, BorderConfig, KeyboardConfig, LayerShadow, ModeSpec,
-    OutputConfig, OutputSpec, OutputTransform, ShadowConfig, ShadowSpec, WorkspaceConfig,
+    OutputConfig, OutputSpec, OutputTransform, ScrollerConfig, ShadowConfig, ShadowSpec,
+    WorkspaceConfig,
 };
 
 pub(crate) fn install(
@@ -308,6 +309,22 @@ pub(crate) fn install(
         }
         {
             let commands = commands.clone();
+            let cycle_width_fn = lua.create_function(move |_, ()| {
+                commands.borrow_mut().push(Command::WindowCycleWidth);
+                Ok(())
+            })?;
+            window_table.set("cycle_width", cycle_width_fn)?;
+        }
+        {
+            let commands = commands.clone();
+            let set_width_fn = lua.create_function(move |_, width: f64| {
+                commands.borrow_mut().push(Command::WindowSetWidth(width));
+                Ok(())
+            })?;
+            window_table.set("set_width", set_width_fn)?;
+        }
+        {
+            let commands = commands.clone();
             let focus_next_fn = lua.create_function(move |_, ()| {
                 commands.borrow_mut().push(Command::WindowFocusNext);
                 Ok(())
@@ -442,6 +459,7 @@ fn parse_layout_mode(name: &str) -> Option<spitfire_layout::LayoutMode> {
         "floating" => Some(LayoutMode::Floating),
         "fibonacci" | "spiral" => Some(LayoutMode::Fibonacci),
         "monocle" => Some(LayoutMode::Monocle),
+        "scroller" | "scrolling" | "paper" => Some(LayoutMode::Scroller),
         _ => None,
     }
 }
@@ -678,6 +696,42 @@ pub(crate) fn read_globals(
 /// `#RRGGBB` → `0x00RRGGBB`, and `#RRGGBBAA` → `0xTTRRGGBB` with
 /// `TT = 255 - AA`: the high byte holds *transparency*, so every plain
 /// `0xRRGGBB` color (and every existing default) stays fully opaque.
+/// `spitfire.scroller` — see `ScrollerConfig`. Widths outside 0.05..=1
+/// are dropped.
+pub(crate) fn read_scroller(lua: &Lua) -> ScrollerConfig {
+    let mut scroller = ScrollerConfig::default();
+    let valid = |w: f64| (0.05..=1.0).contains(&w);
+    let Some(t) = lua
+        .globals()
+        .get::<Table>("spitfire")
+        .ok()
+        .and_then(|s| s.get::<Table>("scroller").ok())
+    else {
+        return scroller;
+    };
+    if let Ok(Some(w)) = t.get::<Option<f64>>("default_width") {
+        if valid(w) {
+            scroller.default_width = w;
+        } else {
+            warn!(
+                value = w,
+                "spitfire.scroller.default_width: must be between 0.05 and 1"
+            );
+        }
+    }
+    if let Ok(widths) = t.get::<Table>("widths") {
+        let list: Vec<f64> = widths
+            .sequence_values::<f64>()
+            .flatten()
+            .filter(|w| valid(*w))
+            .collect();
+        if !list.is_empty() {
+            scroller.widths = list;
+        }
+    }
+    scroller
+}
+
 /// `spitfire.outputs` — see `OutputSpec`. Invalid fields are left out,
 /// with a warning.
 pub(crate) fn read_outputs(lua: &Lua) -> Vec<OutputSpec> {

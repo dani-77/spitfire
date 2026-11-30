@@ -730,6 +730,18 @@ fn draw_layout_icon(
                 output_scale,
             );
         }
+        LayoutMode::Scroller => {
+            // Two full columns and the edge of a third running off to the
+            // right: the strip that scrolls.
+            let col = (size - t) / 2;
+            for (cx, w) in [(x, col - t), (x + col, col - t), (x + 2 * col, t)] {
+                push_phys_rect(
+                    rects,
+                    Rectangle::new((cx, y).into(), (w.max(1), size).into()),
+                    output_scale,
+                );
+            }
+        }
         LayoutMode::Floating => {
             // A hollow square outline — four thin strips, the same trick
             // `spitfire.border` uses so it never has to rely on occlusion

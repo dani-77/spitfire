@@ -38,6 +38,13 @@ pub enum Command {
     /// `spitfire.window.toggle_fullscreen()` — the focused window in or out
     /// of fullscreen, as Niri's fullscreen-window.
     WindowToggleFullscreen,
+    /// `spitfire.window.cycle_width()` — the focused window's column, in
+    /// the scrolling layout, to the next of `spitfire.scroller.widths`
+    /// (Niri's switch-preset-column-width).
+    WindowCycleWidth,
+    /// `spitfire.window.set_width(fraction)` — the focused window's column
+    /// width in the scrolling layout.
+    WindowSetWidth(f64),
     /// `spitfire.window.focus_next()` — dwm-style MODKEY+j: moves keyboard
     /// focus to the next window in the active workspace's tiling order.
     WindowFocusNext,

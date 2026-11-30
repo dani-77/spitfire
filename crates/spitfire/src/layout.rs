@@ -32,6 +32,24 @@ use crate::{
 pub struct TilingLayout {
     pub params: LayoutParams,
     order: Vec<WindowElement>,
+    /// How far the scrolling layout's strip is scrolled (see
+    /// `spitfire_layout::scroller`), kept per workspace.
+    scroll_view: i32,
+}
+
+/// A window's column width in the scrolling layout, as a fraction of the
+/// usable width — set from `spitfire.scroller.default_width` when it first
+/// gets a column, changed by `spitfire.window.cycle_width()`/`set_width()`.
+#[derive(Debug)]
+pub struct ColumnWidth(pub std::cell::Cell<f64>);
+
+/// `window`'s column width, `default` if it never had one.
+pub fn column_width(window: &WindowElement, default: f64) -> f64 {
+    window
+        .user_data()
+        .get_or_insert(|| ColumnWidth(std::cell::Cell::new(default)))
+        .0
+        .get()
 }
 
 impl TilingLayout {
@@ -41,6 +59,23 @@ impl TilingLayout {
         self.order.retain(|w| w.alive());
         if !self.order.iter().any(|w| w == &window) {
             self.order.push(window);
+        }
+    }
+
+    /// Like [`push`](Self::push), but in the scrolling layout the new
+    /// window opens right after `focused` (as a new column does in Niri)
+    /// rather than at the end of the strip.
+    pub fn push_new(&mut self, window: WindowElement, focused: Option<&WindowElement>) {
+        let after = focused
+            .filter(|_| self.params.mode == spitfire_layout::LayoutMode::Scroller)
+            .and_then(|f| self.order.iter().position(|w| w == f));
+        match after {
+            Some(i) if !self.order.contains(&window) => {
+                self.order.retain(|w| w.alive());
+                let i = i.min(self.order.len().saturating_sub(1));
+                self.order.insert(i + 1, window);
+            }
+            _ => self.push(window),
         }
     }
 
@@ -102,6 +137,8 @@ impl TilingLayout {
         anims: &mut crate::anim::WindowAnimations,
         anim_duration: std::time::Duration,
         pending_initial_focus: &[WlSurface],
+        focused: Option<&WindowElement>,
+        scroller_width: f64,
     ) {
         self.order.retain(|w| w.alive());
         if self.order.is_empty() {
@@ -123,7 +160,27 @@ impl TilingLayout {
         };
         let area = Rect::new(area.loc.x, area.loc.y, area.size.w, area.size.h);
 
-        let Some(placements) = layout_arrange(&tiled, area, &self.params) else {
+        let placements = if self.params.mode == spitfire_layout::LayoutMode::Scroller {
+            // Each window's own column width, and the focused one to keep
+            // in view (see `spitfire_layout::scroller`).
+            let widths: Vec<f64> = tiled
+                .iter()
+                .map(|w| column_width(w, scroller_width))
+                .collect();
+            let focused = focused.and_then(|f| tiled.iter().position(|w| w == f));
+            let rects = spitfire_layout::scroller::arrange(
+                &widths,
+                area,
+                self.params.gaps.outer,
+                self.params.gaps.inner,
+                focused,
+                &mut self.scroll_view,
+            );
+            Some(tiled.iter().cloned().zip(rects).collect())
+        } else {
+            layout_arrange(&tiled, area, &self.params)
+        };
+        let Some(placements) = placements else {
             // Floating layout mode: the engine deliberately doesn't touch
             // geometry — leave windows wherever the user put them (or
             // wherever place_new_window cascaded them initially).
@@ -357,6 +414,11 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         };
         let bar_margin = self.config.gaps.outer;
         let anim_duration = self.config.anim.duration();
+        let focused = match self.seat.get_keyboard().and_then(|kb| kb.current_focus()) {
+            Some(crate::focus::KeyboardFocusTarget::Window(w)) => Some(WindowElement(w)),
+            _ => None,
+        };
+        let scroller_width = self.config.scroller.default_width;
         self.workspaces.active_mut().tiling.arrange(
             &mut self.space,
             &output,
@@ -367,6 +429,8 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             &mut self.window_anims,
             anim_duration,
             &self.pending_initial_focus,
+            focused.as_ref(),
+            scroller_width,
         );
         self.raise_floating_windows();
         self.refocus_if_dangling();

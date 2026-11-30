@@ -120,7 +120,11 @@ impl<BackendData: Backend + 'static> XwmHandler for SpitfireState<BackendData> {
         // XWayland window would stay mapped in `self.space` and visible on
         // every single workspace forever, instead of just the one it
         // opened on.
-        self.workspaces.active_mut().tiling.push(window.clone());
+        let focused = self.focused_window();
+        self.workspaces
+            .active_mut()
+            .tiling
+            .push_new(window.clone(), focused.as_ref());
         let bbox = self.space.element_bbox(&window).unwrap();
         let Some(xsurface) = window.0.x11_surface() else {
             unreachable!()

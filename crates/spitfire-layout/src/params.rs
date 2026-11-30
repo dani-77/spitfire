@@ -12,6 +12,10 @@ pub enum LayoutMode {
     /// Every window occupies the whole area; only the top of the stack is
     /// visible.
     Monocle,
+    /// Scrolling columns ("paper", Niri's layout): each window a
+    /// full-height column of its own width, on a strip that scrolls to
+    /// show the focused one. See `scroller::arrange`.
+    Scroller,
 }
 
 impl LayoutMode {
@@ -20,7 +24,8 @@ impl LayoutMode {
         match self {
             LayoutMode::Tile => LayoutMode::Fibonacci,
             LayoutMode::Fibonacci => LayoutMode::Monocle,
-            LayoutMode::Monocle => LayoutMode::Floating,
+            LayoutMode::Monocle => LayoutMode::Scroller,
+            LayoutMode::Scroller => LayoutMode::Floating,
             LayoutMode::Floating => LayoutMode::Tile,
         }
     }
@@ -97,14 +102,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cycle_mode_visits_all_four_modes_and_returns_to_start() {
+    fn cycle_mode_visits_all_five_modes_and_returns_to_start() {
         let mut mode = LayoutMode::Tile;
         let mut seen = std::collections::HashSet::new();
-        for _ in 0..4 {
+        for _ in 0..5 {
             seen.insert(mode);
             mode = mode.cycle_next();
         }
-        assert_eq!(seen.len(), 4);
+        assert_eq!(seen.len(), 5);
         assert_eq!(mode, LayoutMode::Tile);
     }
 

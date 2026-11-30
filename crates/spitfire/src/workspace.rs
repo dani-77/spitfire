@@ -552,6 +552,47 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         self.sync_ext_workspace_state();
     }
 
+    /// `spitfire.window.cycle_width()` — the focused window's column (in
+    /// the scrolling layout) to the next of `spitfire.scroller.widths`,
+    /// back to the first after the last, as Niri's
+    /// switch-preset-column-width.
+    pub fn cycle_focused_column_width(&mut self) {
+        let Some(window) = self.focused_window() else {
+            return;
+        };
+        let widths = self.config.scroller.widths.clone();
+        let current = crate::layout::column_width(&window, self.config.scroller.default_width);
+        let next = widths
+            .iter()
+            .copied()
+            .find(|w| *w > current + 0.001)
+            .or_else(|| widths.first().copied())
+            .unwrap_or(current);
+        self.set_column_width(&window, next);
+    }
+
+    /// `spitfire.window.set_width(fraction)`.
+    pub fn set_focused_column_width(&mut self, width: f64) {
+        if let Some(window) = self.focused_window() {
+            self.set_column_width(&window, width.clamp(0.05, 1.0));
+        }
+    }
+
+    fn set_column_width(&mut self, window: &WindowElement, width: f64) {
+        crate::layout::column_width(window, width);
+        if let Some(cell) = window.user_data().get::<crate::layout::ColumnWidth>() {
+            cell.0.set(width);
+        }
+        self.arrange_tiling();
+    }
+
+    pub(crate) fn focused_window(&self) -> Option<WindowElement> {
+        match self.seat.get_keyboard().and_then(|kb| kb.current_focus()) {
+            Some(KeyboardFocusTarget::Window(w)) => Some(WindowElement(w)),
+            _ => None,
+        }
+    }
+
     /// `spitfire.window.toggle_fullscreen()` — puts the focused window in or
     /// out of fullscreen, through the same path a client's own request
     /// (F11) takes.

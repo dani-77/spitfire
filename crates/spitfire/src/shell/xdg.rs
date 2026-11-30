@@ -84,7 +84,11 @@ impl<BackendData: Backend> XdgShellHandler for SpitfireState<BackendData> {
         // correct `app_id`, and therefore the correct floating/tiled
         // classification, before any configure carrying a size has gone
         // out to it.
-        self.workspaces.active_mut().tiling.push(window);
+        let focused = self.focused_window();
+        self.workspaces
+            .active_mut()
+            .tiling
+            .push_new(window, focused.as_ref());
 
         // Queued for keyboard focus the moment it has an actual buffer to
         // show (see `commit()` in shell/mod.rs) — dwm-style "new window
