@@ -232,6 +232,9 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// The last config.lua error, while the loaded config is the defaults
     /// or an older one because of it.
     pub config_error: Option<String>,
+    /// A quit is waiting for Enter (confirm) or Escape (cancel). See
+    /// `SpitfireState::request_quit`.
+    pub quit_pending: bool,
     /// `spitfire.shadow`'s built nine-slice tiles. See `crate::shadow`.
     pub shadow_cache: crate::shadow::ShadowCache,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
@@ -983,6 +986,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             screenshot_state: Default::default(),
             notice: Default::default(),
             config_error,
+            quit_pending: false,
             shadow_cache: Default::default(),
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,

@@ -68,6 +68,10 @@ the window manager.
 - **Touchpad gestures** — bind 3-/4-finger swipes (left/right/up/down) to any action via
   `spitfire.gesture` in `config.lua`: switch workspace, cycle layout, toggle a
   scratchpad, whatever a keybinding could do.
+- **Quitting asks first** — `spitfire.quit()` and `spitfirectl quit` show "Quit spitfire?
+  Enter to confirm, Escape to cancel" at the top of the screen, as niri does;
+  `spitfire.quit({ skip_confirmation = true })` and `spitfirectl quit --skip-confirmation`
+  quit right away.
 - **Built-in screenshots** — `spitfirectl screenshot screen | window | region`
   captures the output, the focused window, or a region you drag on a dimmed screen
   (Enter takes it, Escape cancels), saves a PNG in the Screenshots folder of your

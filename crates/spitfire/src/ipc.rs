@@ -1,7 +1,7 @@
 //! Wires spitfire-ipc's control socket into the compositor's calloop event
 //! loop, and turns each `Request` into a real effect on `SpitfireState`.
 
-use std::{os::unix::net::UnixListener, sync::atomic::Ordering};
+use std::os::unix::net::UnixListener;
 
 use smithay::reexports::calloop::{generic::Generic, Interest, LoopHandle, Mode, PostAction};
 use spitfire_ipc::{Request, Response};
@@ -126,9 +126,9 @@ fn handle_request<BackendData: Backend + 'static>(
             Response::ok()
         }
 
-        Request::Quit => {
+        Request::Quit { skip_confirmation } => {
             info!("spitfirectl quit");
-            state.running.store(false, Ordering::SeqCst);
+            state.request_quit(skip_confirmation);
             Response::ok()
         }
 

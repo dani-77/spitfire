@@ -9,7 +9,8 @@ fn usage() -> ! {
          \n\
          Commands:\n\
          \x20 reload                 reload config.lua without restarting\n\
-         \x20 quit                   quit the compositor\n\
+         \x20 quit [--skip-confirmation]\n\
+         \x20                        quit the compositor (asks on screen first)\n\
          \x20 layout <mode>          tile | floating | fibonacci | monocle\n\
          \x20 workspace focus <n>    switch to workspace n (1-based)\n\
          \x20 overview               toggle the workspace overview\n\
@@ -30,7 +31,9 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let request = match args.next().as_deref() {
         Some("reload") => Request::ReloadConfig,
-        Some("quit") => Request::Quit,
+        Some("quit") => Request::Quit {
+            skip_confirmation: args.any(|a| a == "--skip-confirmation"),
+        },
         Some("layout") => {
             let Some(mode) = args.next() else {
                 eprintln!("spitfirectl layout: missing <mode>");

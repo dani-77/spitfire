@@ -1094,6 +1094,11 @@ impl Notice {
         self.until = Some(std::time::Instant::now() + duration);
     }
 
+    /// Takes the notice down now.
+    pub fn hide(&mut self) {
+        self.until = None;
+    }
+
     fn visible(&self) -> bool {
         self.until
             .is_some_and(|until| std::time::Instant::now() < until)

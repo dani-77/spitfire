@@ -138,8 +138,13 @@ pub(crate) fn install(
     // spitfire.quit()
     {
         let commands = commands.clone();
-        let quit_fn = lua.create_function(move |_, ()| {
-            commands.borrow_mut().push(Command::Quit);
+        let quit_fn = lua.create_function(move |_, options: Option<Table>| {
+            let skip_confirmation = options
+                .and_then(|t| t.get::<Option<bool>>("skip_confirmation").ok().flatten())
+                .unwrap_or(false);
+            commands
+                .borrow_mut()
+                .push(Command::Quit { skip_confirmation });
             Ok(())
         })?;
         spitfire.set("quit", quit_fn)?;

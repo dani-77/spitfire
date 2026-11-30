@@ -87,6 +87,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
             KeyAction::OverviewActivate => self.activate_overview_selection(),
             KeyAction::OverviewStep(delta) => self.step_overview(delta),
             KeyAction::RegionSelectFinish(take) => self.region_select_finish(take),
+            KeyAction::ConfirmQuit(confirmed) => self.finish_quit(confirmed),
 
             KeyAction::TogglePreview => {
                 self.show_window_preview = !self.show_window_preview;
@@ -276,9 +277,9 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 self.toggle_named_scratchpad(&name, &spawn_cmd, &app_id, width_frac, height_frac);
             }
 
-            ConfigCommand::Quit => {
+            ConfigCommand::Quit { skip_confirmation } => {
                 info!("spitfire.quit");
-                self.running.store(false, Ordering::SeqCst);
+                self.request_quit(skip_confirmation);
             }
 
             ConfigCommand::ReloadConfig => {
@@ -318,6 +319,30 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
             {
                 error!(cmd, %err, "Failed to spawn autostart command");
             }
+        }
+    }
+
+    /// Quits, after asking on screen first (Enter confirms, Escape
+    /// cancels) unless `skip_confirmation`, as Niri does.
+    pub fn request_quit(&mut self, skip_confirmation: bool) {
+        if skip_confirmation {
+            self.running.store(false, Ordering::SeqCst);
+            return;
+        }
+        self.quit_pending = true;
+        self.notice.show(
+            "Quit spitfire? Enter to confirm, Escape to cancel",
+            true,
+            std::time::Duration::from_secs(3600),
+        );
+    }
+
+    fn finish_quit(&mut self, confirmed: bool) {
+        self.quit_pending = false;
+        self.notice.hide();
+        if confirmed {
+            info!("Quitting.");
+            self.running.store(false, Ordering::SeqCst);
         }
     }
 
@@ -579,6 +604,16 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                         // spitfire screenshot's region selection owns the
                         // keyboard while it's up: Enter takes the
                         // rectangle, Escape cancels, nothing else passes.
+                        // The quit confirmation owns the keyboard the
+                        // same way.
+                        if cstate.quit_pending {
+                            suppressed_keys.push(handle.raw_code());
+                            return FilterResult::Intercept(match keysym.raw() {
+                                xkb::KEY_Escape => KeyAction::ConfirmQuit(false),
+                                xkb::KEY_Return | xkb::KEY_KP_Enter => KeyAction::ConfirmQuit(true),
+                                _ => KeyAction::None,
+                            });
+                        }
                         if cstate.selecting_region() {
                             suppressed_keys.push(handle.raw_code());
                             return FilterResult::Intercept(match keysym.raw() {
@@ -1238,6 +1273,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                     | KeyAction::OverviewActivate
                     | KeyAction::OverviewStep(_)
                     | KeyAction::RegionSelectFinish(_)
+                    | KeyAction::ConfirmQuit(_)
                     | KeyAction::TogglePreview
                     | KeyAction::ToggleDecorations
                     | KeyAction::LuaBind(_) => self.process_common_key_action(action),
@@ -1487,6 +1523,7 @@ impl SpitfireState<UdevData> {
                     | KeyAction::OverviewActivate
                     | KeyAction::OverviewStep(_)
                     | KeyAction::RegionSelectFinish(_)
+                    | KeyAction::ConfirmQuit(_)
                     | KeyAction::TogglePreview
                     | KeyAction::ToggleDecorations
                     | KeyAction::LuaBind(_) => self.process_common_key_action(action),
@@ -2176,6 +2213,8 @@ enum KeyAction {
     /// spitfire screenshot's region selection: Enter takes it, Escape
     /// cancels.
     RegionSelectFinish(bool),
+    /// The quit confirmation: Enter (`true`) or Escape (`false`).
+    ConfirmQuit(bool),
     RotateOutput,
     ToggleTint,
     ToggleDecorations,
@@ -2252,6 +2291,7 @@ impl<BackendData: Backend> smithay::wayland::virtual_keyboard::VirtualKeyboardHa
                     | KeyAction::OverviewActivate
                     | KeyAction::OverviewStep(_)
                     | KeyAction::RegionSelectFinish(_)
+                    | KeyAction::ConfirmQuit(_)
                     | KeyAction::TogglePreview
                     | KeyAction::ToggleDecorations
                     | KeyAction::LuaBind(_)) => self.process_common_key_action(action),

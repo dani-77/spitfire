@@ -67,8 +67,9 @@ pub enum Command {
         width_frac: Option<f64>,
         height_frac: Option<f64>,
     },
-    /// `spitfire.quit()`.
-    Quit,
+    /// `spitfire.quit()` — asks first (Enter confirms, Escape cancels),
+    /// as Niri does, unless `spitfire.quit({ skip_confirmation = true })`.
+    Quit { skip_confirmation: bool },
     /// `spitfire.reload()` — drops the current Lua state and re-runs the
     /// file from scratch, same as the Phase 3 `spitfirectl reload` IPC
     /// command.

@@ -8,8 +8,13 @@ pub enum Request {
     /// `spitfirectl reload` — drops the current Lua state and re-runs
     /// `config.lua` from scratch, same as `spitfire.reload()`.
     ReloadConfig,
-    /// `spitfirectl quit` — same as `spitfire.quit()`.
-    Quit,
+    /// `spitfirectl quit [--skip-confirmation]` — same as `spitfire.quit()`:
+    /// asks on screen first unless told not to. A bare `{"command":"quit"}`
+    /// still works (and asks).
+    Quit {
+        #[serde(default)]
+        skip_confirmation: bool,
+    },
     /// `spitfirectl layout <tile|floating|fibonacci|monocle>`.
     SetLayout { mode: String },
     /// `spitfirectl overview` — same as `spitfire.workspace.toggle_overview()`.
@@ -116,6 +121,17 @@ mod tests {
         let json = serde_json::to_string(&req).unwrap();
         assert_eq!(json, r#"{"command":"focus-workspace","index":3}"#);
         assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), req);
+    }
+
+    #[test]
+    fn bare_quit_still_parses_and_asks_first() {
+        let req: Request = serde_json::from_str(r#"{"command":"quit"}"#).unwrap();
+        assert_eq!(
+            req,
+            Request::Quit {
+                skip_confirmation: false
+            }
+        );
     }
 
     #[test]
