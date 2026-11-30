@@ -78,8 +78,8 @@ the window manager.
   `spitfire.rule({ hide_from_capture = true })`.
 - **Night light** — `wlr-gamma-control-unstable-v1` lets `wlsunset`, `gammastep` or
   `wl-gammarelay` warm up the screen's colors in the evening. spitfire sets each
-  monitor's gamma on the native (DRM/KMS) backend and puts the original back when the
-  tool quits; a nested window has no gamma to set, so there it reports no support.
+  monitor's gamma on the native (DRM/KMS) backend and goes back to neutral when the
+  tool quits (and when a session starts, so a previous one's night light never sticks); a nested window has no gamma to set, so there it reports no support.
 - **Session environment** — `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3" }`
   sets variables on spitfire itself, so every app it starts inherits them (niri's
   `environment {}`); D-Bus-activated apps get them too.

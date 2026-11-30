@@ -273,8 +273,10 @@ impl Backend for UdevData {
     }
 
     /// Through the legacy gamma call, which atomic drivers turn into a
-    /// GAMMA_LUT update themselves. The CRTC's own ramps are saved the
-    /// first time, to put back afterwards.
+    /// GAMMA_LUT update themselves. `None` puts back a linear (neutral)
+    /// ramp, as Niri does: the CRTC keeps its gamma across sessions, so
+    /// whatever it had when this session started may well be a previous
+    /// session's night light, not something to restore.
     fn set_gamma(&mut self, output: &Output, ramps: Option<&[u16]>) -> Result<(), String> {
         let size = self.gamma_size(output).ok_or("no gamma on this output")? as usize;
         let id = output
@@ -288,33 +290,14 @@ impl Backend for UdevData {
             .ok_or("no DRM device for this output")?
             .drm_output_manager
             .device();
-        output
-            .user_data()
-            .insert_if_missing(|| std::cell::RefCell::new(None::<Vec<u16>>));
-        let saved = output
-            .user_data()
-            .get::<std::cell::RefCell<Option<Vec<u16>>>>()
-            .unwrap();
-        if saved.borrow().is_none() {
-            let mut original = vec![0u16; size * 3];
-            let (r, rest) = original.split_at_mut(size);
-            let (g, b) = rest.split_at_mut(size);
-            if device.get_gamma(crtc, r, g, b).is_ok() {
-                *saved.borrow_mut() = Some(original);
-            }
-        }
         let ramps: Vec<u16> = match ramps {
             Some(ramps) => ramps.to_vec(),
-            None => match saved.borrow_mut().take() {
-                Some(original) => original,
-                // Never set, or nothing saved: a linear ramp.
-                None => {
-                    let linear: Vec<u16> = (0..size)
-                        .map(|i| (i * 0xffff / (size - 1)) as u16)
-                        .collect();
-                    [linear.clone(), linear.clone(), linear].concat()
-                }
-            },
+            None => {
+                let linear: Vec<u16> = (0..size)
+                    .map(|i| (i * 0xffff / (size - 1)) as u16)
+                    .collect();
+                [linear.clone(), linear.clone(), linear].concat()
+            }
         };
         if ramps.len() != size * 3 {
             return Err(format!(
@@ -1325,6 +1308,12 @@ impl SpitfireState<UdevData> {
             };
 
             device.surfaces.insert(crtc, surface);
+
+            // Start from neutral gamma: the CRTC keeps the last session's
+            // (a night light left on) otherwise. See `crate::wlr_gamma`.
+            if let Err(err) = self.backend_data.set_gamma(&output, None) {
+                debug!(output = output.name(), %err, "could not reset gamma");
+            }
 
             // `spitfire.outputs`: scale, transform and position.
             self.apply_output_config(&output);
