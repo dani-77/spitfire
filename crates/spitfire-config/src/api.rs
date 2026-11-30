@@ -698,6 +698,25 @@ pub(crate) fn read_globals(
 /// `0xRRGGBB` color (and every existing default) stays fully opaque.
 /// `spitfire.scroller` — see `ScrollerConfig`. Widths outside 0.05..=1
 /// are dropped.
+/// `spitfire.layout.default = "paper"`: a data field on the `layout`
+/// namespace, next to its `set`/`cycle` functions. Tile when unset; an
+/// unknown name is logged and ignored, as `layout.set` does.
+pub(crate) fn read_default_layout(lua: &Lua) -> spitfire_layout::LayoutMode {
+    let name = lua
+        .globals()
+        .get::<Table>("spitfire")
+        .ok()
+        .and_then(|s| s.get::<Table>("layout").ok())
+        .and_then(|l| l.get::<Option<String>>("default").ok().flatten());
+    match name {
+        None => spitfire_layout::LayoutMode::Tile,
+        Some(name) => parse_layout_mode(&name).unwrap_or_else(|| {
+            warn!(name, "spitfire.layout.default: unknown layout mode");
+            spitfire_layout::LayoutMode::Tile
+        }),
+    }
+}
+
 pub(crate) fn read_scroller(lua: &Lua) -> ScrollerConfig {
     let mut scroller = ScrollerConfig::default();
     let valid = |w: f64| (0.05..=1.0).contains(&w);

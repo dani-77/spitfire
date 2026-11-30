@@ -115,9 +115,10 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    fn new(id: WorkspaceId, name: impl Into<String>, gaps: Gaps) -> Self {
+    fn new(id: WorkspaceId, name: impl Into<String>, gaps: Gaps, mode: LayoutMode) -> Self {
         let mut tiling = TilingLayout::default();
         tiling.params.gaps = gaps;
+        tiling.params.mode = mode;
         Workspace {
             id,
             name: name.into(),
@@ -139,16 +140,21 @@ pub struct WorkspaceSet {
     /// user's configured gaps instead of the layout engine's own hardcoded
     /// `Gaps::default()`. Kept in sync by `apply_gaps`.
     default_gaps: Gaps,
+    /// `spitfire.layout.default`, the same way: the layout a new workspace
+    /// starts with. Kept in sync by `apply_default_layout`.
+    default_mode: LayoutMode,
 }
 
 impl Default for WorkspaceSet {
     fn default() -> Self {
         let default_gaps = Gaps::default();
+        let default_mode = LayoutMode::Tile;
         WorkspaceSet {
-            workspaces: vec![Workspace::new(WorkspaceId(0), "1", default_gaps)],
+            workspaces: vec![Workspace::new(WorkspaceId(0), "1", default_gaps, default_mode)],
             active: 0,
             next_id: 1,
             default_gaps,
+            default_mode,
         }
     }
 }
@@ -214,7 +220,7 @@ impl WorkspaceSet {
             let n = self.workspaces.len() + 1;
             let id = self.alloc_id();
             self.workspaces
-                .push(Workspace::new(id, n.to_string(), self.default_gaps));
+                .push(Workspace::new(id, n.to_string(), self.default_gaps, self.default_mode));
         }
     }
 
@@ -239,7 +245,7 @@ impl WorkspaceSet {
         let name = name.unwrap_or_else(|| (idx + 1).to_string());
         let id = self.alloc_id();
         self.workspaces
-            .push(Workspace::new(id, name, self.default_gaps));
+            .push(Workspace::new(id, name, self.default_gaps, self.default_mode));
         idx
     }
 
@@ -278,6 +284,19 @@ impl WorkspaceSet {
         self.default_gaps = gaps;
         for ws in self.workspaces.iter_mut() {
             ws.tiling.params.gaps = gaps;
+        }
+    }
+
+    /// Sets `spitfire.layout.default`: remembered for workspaces created
+    /// afterward, and applied now to every existing workspace that has no
+    /// windows yet (all of them at startup) — one already in use keeps the
+    /// layout it has, so a reload never rearranges open windows.
+    pub fn apply_default_layout(&mut self, mode: LayoutMode) {
+        self.default_mode = mode;
+        for ws in self.workspaces.iter_mut() {
+            if ws.tiling.windows().iter().all(|w| !w.alive()) {
+                ws.tiling.params.mode = mode;
+            }
         }
     }
 }

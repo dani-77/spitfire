@@ -490,6 +490,9 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 // every existing workspace, and remember it for any workspace
                 // created afterward too (see WorkspaceSet::apply_gaps).
                 self.workspaces.apply_gaps(new_config.gaps);
+                if new_config.default_layout != self.config.default_layout {
+                    self.workspaces.apply_default_layout(new_config.default_layout);
+                }
                 if let Some(keyboard) = self.seat.get_keyboard() {
                     if let Err(err) = keyboard
                         .set_xkb_config(self, crate::state::xkb_config_from(&new_config.keyboard))

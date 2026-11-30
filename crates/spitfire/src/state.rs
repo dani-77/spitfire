@@ -947,6 +947,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
 
         let mut workspaces = crate::workspace::WorkspaceSet::default();
         workspaces.apply_gaps(config.gaps);
+        workspaces.apply_default_layout(config.default_layout);
         // Deliberately *not* pre-creating up to spitfire.workspace.max here
         // — tried, briefly (2026-08-17, reverted the same day): every
         // workspace 1..max existing from the very first frame, wasp-style.

@@ -54,7 +54,7 @@ const SPITFIRE: Shape = Fields(&[
     ("reload", Any),
     ("hotkeys", Any),
     ("rule", Any),
-    ("layout", Any),
+    ("layout", Fields(&[("set", Any), ("cycle", Any), ("default", Any)])),
     ("mfact", Any),
     ("nmaster", Any),
     ("window", Any),

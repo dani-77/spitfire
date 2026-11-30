@@ -25,7 +25,8 @@ the window manager.
   full-height column on a strip that scrolls to keep the focused one in view, new
   windows opening right after the focused one. `spitfire.window.cycle_width()` steps a
   column through `spitfire.scroller.widths` (niri's Mod+R), and
-  `spitfire.scroller.default_width` sets a new column's width.
+  `spitfire.scroller.default_width` sets a new column's width. Every workspace starts in
+  `spitfire.layout.default` (`"tile"` unless set; `"paper"` for a niri-like desktop).
 - **One config file** (`~/.config/spitfire/config.lua`) — keybindings, colors, gaps,
   keyboard layout, autostart apps, all in one place, reloaded live with a keypress. A
   mistake in it never goes unnoticed: spitfire shows the error and its line at the top

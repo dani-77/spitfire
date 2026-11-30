@@ -389,6 +389,9 @@ pub struct Config {
     pub shadow: ShadowConfig,
     /// `spitfire.scroller` — see `ScrollerConfig`.
     pub scroller: ScrollerConfig,
+    /// `spitfire.layout.default = "paper"` — the layout every workspace
+    /// starts with (tile when unset or unknown).
+    pub default_layout: spitfire_layout::LayoutMode,
     /// Settings config.lua set that spitfire doesn't know (typos such as
     /// `spitfire.anim.enabeld`), as dotted names; spitfire warns about
     /// them. See `check`.
@@ -472,6 +475,7 @@ impl Config {
         let environment = api::read_environment(&lua);
         let outputs = api::read_outputs(&lua);
         let scroller = api::read_scroller(&lua);
+        let default_layout = api::read_default_layout(&lua);
         let unknown_settings = check::unknown_settings(&lua);
         // Can't `Rc::try_unwrap` here: the `spitfire.autostart` closure kept
         // inside `lua` holds a live reference to this Rc for as long as
@@ -497,6 +501,7 @@ impl Config {
             blur,
             shadow,
             scroller,
+            default_layout,
             unknown_settings,
             outputs,
             environment,
@@ -742,6 +747,20 @@ mod tests {
             ]
         );
         assert!(load_str("").unknown_settings.is_empty());
+    }
+
+    #[test]
+    fn default_layout_reads_and_falls_back_to_tile() {
+        use spitfire_layout::LayoutMode;
+        assert_eq!(load_str("").default_layout, LayoutMode::Tile);
+        assert_eq!(
+            load_str(r#"spitfire.layout.default = "paper""#).default_layout,
+            LayoutMode::Scroller
+        );
+        assert_eq!(
+            load_str(r#"spitfire.layout.default = "nonsense""#).default_layout,
+            LayoutMode::Tile
+        );
     }
 
     #[test]
