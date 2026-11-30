@@ -89,6 +89,26 @@ fn accept_all<BackendData: Backend + 'static>(
             }
         };
 
+        // Screenshots answer later, once the PNG is saved (and, for a
+        // region, picked): the connection goes along with the request.
+        if let Request::Screenshot {
+            kind,
+            pointer,
+            path,
+        } = request
+        {
+            match crate::screenshot::ShotKind::parse(&kind) {
+                Some(kind) => state.request_screenshot(kind, pointer, path, Some(stream)),
+                None => {
+                    let response = Response::err(format!(
+                        "unknown screenshot '{kind}' (expected screen, window or region)"
+                    ));
+                    let _ = spitfire_ipc::write_message(&mut stream, &response);
+                }
+            }
+            continue;
+        }
+
         let response = handle_request(state, request);
         if let Err(err) = spitfire_ipc::write_message(&mut stream, &response) {
             warn!(%err, "failed to write a response to the control socket");
@@ -151,6 +171,8 @@ fn handle_request<BackendData: Backend + 'static>(
                 .collect();
             Response::ok_data(serde_json::Value::Array(workspaces))
         }
+
+        Request::Screenshot { .. } => Response::err("screenshots are handled on accept"),
 
         Request::ToggleOverview => {
             state.toggle_overview();

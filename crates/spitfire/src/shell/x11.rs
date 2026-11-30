@@ -470,10 +470,10 @@ impl<BackendData: Backend + 'static> XwmHandler for SpitfireState<BackendData> {
         // window before accepting this (matches anvil's own known gap).
         match selection {
             SelectionTarget::Clipboard => {
-                set_data_device_selection(&self.display_handle, &self.seat, mime_types, ())
+                set_data_device_selection(&self.display_handle, &self.seat, mime_types, None)
             }
             SelectionTarget::Primary => {
-                set_primary_selection(&self.display_handle, &self.seat, mime_types, ())
+                set_primary_selection(&self.display_handle, &self.seat, mime_types, None)
             }
         }
     }

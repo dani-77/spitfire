@@ -669,6 +669,7 @@ pub fn run_udev() {
             state.space.refresh();
             state.sync_foreign_toplevels();
             state.sync_wlr_foreign_toplevels();
+            state.finish_screenshots();
             state.popups.cleanup();
             display_handle.flush_clients().unwrap();
         }
@@ -1655,6 +1656,10 @@ impl SpitfireState<UdevData> {
             &self.config.shadow.layers,
             &self.shadow_cache,
         );
+        let select_elements = self.region_select_elements(
+            &output,
+            Scale::from(output.current_scale().fractional_scale()),
+        );
 
         // No busy render loop to piggyback on here the way winit.rs does
         // (rendering is fully event/timer-driven under DRM/KMS) — so this
@@ -1897,6 +1902,7 @@ impl SpitfireState<UdevData> {
             &mut self.bar,
             &anims,
             &blur_backdrops,
+            select_elements,
         );
 
         // Real damage this tick, for service_pending_captures's
@@ -2086,6 +2092,7 @@ fn render_surface<'a>(
     bar: &mut crate::bar::Bar,
     anims: &[crate::anim::AnimatedWindow],
     blur_backdrops: &[crate::blur::BlurBackdrop],
+    select_elements: Vec<CustomRenderElements<UdevRenderer<'a>>>,
 ) -> Result<(bool, RenderElementStates), SwapBuffersError> {
     let output_geometry = space.output_geometry(output).unwrap();
     let scale = Scale::from(output.current_scale().fractional_scale());
@@ -2168,6 +2175,8 @@ fn render_surface<'a>(
     // always sits on top with no occlusion-avoidance concerns. Hidden
     // while locked: it must never show live clock/workspace info over the
     // lock screen.
+    // spitfire screenshot's region selection overlay, if up.
+    custom_elements.extend(select_elements);
     if !lock_view.is_locked() {
         custom_elements.extend(crate::bar::bar_elements::<UdevRenderer<'a>>(
             bar_config,

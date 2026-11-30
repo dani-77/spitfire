@@ -13,6 +13,9 @@ fn usage() -> ! {
          \x20 layout <mode>          tile | floating | fibonacci | monocle\n\
          \x20 workspace focus <n>    switch to workspace n (1-based)\n\
          \x20 overview               toggle the workspace overview\n\
+         \x20 screenshot <what> [--pointer] [--path FILE]\n\
+         \x20                        screen | window | region: save a PNG\n\
+         \x20                        (~/Pictures/Screenshots) and copy it\n\
          \x20 list-windows           list every window as JSON\n\
          \x20 list-outputs           list outputs as JSON\n\
          \x20 list-workspaces        list workspaces as JSON\n"
@@ -46,6 +49,29 @@ fn main() {
             }
         },
         Some("overview") => Request::ToggleOverview,
+        Some("screenshot") => {
+            let Some(kind) = args.next() else {
+                eprintln!("spitfirectl screenshot: missing screen | window | region");
+                usage();
+            };
+            let mut pointer = false;
+            let mut path = None;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--pointer" => pointer = true,
+                    "--path" => path = args.next(),
+                    other => {
+                        eprintln!("spitfirectl screenshot: unknown option '{other}'");
+                        usage();
+                    }
+                }
+            }
+            Request::Screenshot {
+                kind,
+                pointer,
+                path,
+            }
+        }
         Some("list-windows") => Request::ListWindows,
         Some("list-outputs") => Request::ListOutputs,
         Some("list-workspaces") => Request::ListWorkspaces,

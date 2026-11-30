@@ -175,6 +175,10 @@ struct PendingCapture {
 #[derive(Default)]
 pub struct ScreencopyState {
     pending: Vec<PendingCapture>,
+    /// spitfire's own screenshots (`crate::screenshot`), rendered here with
+    /// the screencopy captures, and their results.
+    pub screenshot_jobs: Vec<crate::screenshot::Job>,
+    pub screenshot_frames: Vec<crate::screenshot::Captured>,
 }
 
 impl std::fmt::Debug for ScreencopyState {
@@ -455,6 +459,45 @@ pub fn service_pending_captures<R>(
         + Bind<GlesTexture>,
     R::TextureId: Send + Clone + 'static,
 {
+    // spitfire's own screenshots of this output: the whole output, cropped
+    // later (see `crate::screenshot`).
+    let (jobs, rest): (Vec<_>, Vec<_>) = state
+        .screenshot_jobs
+        .drain(..)
+        .partition(|job| &job.output == output);
+    state.screenshot_jobs = rest;
+    for job in jobs {
+        let size = output
+            .current_mode()
+            .map(|mode| mode.size)
+            .unwrap_or_default();
+        let result = render_output_bytes(
+            renderer,
+            space,
+            output,
+            lock_view,
+            pointer_location,
+            pointer_image,
+            pointer_element,
+            dnd_icon,
+            cursor_status,
+            scale,
+            job.pointer,
+            rules,
+            borders,
+            border_width,
+            border_radius,
+            border_active,
+            border_inactive,
+            size,
+            (0, 0).into(),
+        )
+        .map(|bytes| (bytes, size));
+        state
+            .screenshot_frames
+            .push(crate::screenshot::Captured { job, result });
+    }
+
     if state.pending.is_empty() {
         return;
     }
@@ -603,7 +646,7 @@ fn capture_one<R>(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn render_and_copy<R>(
+pub(crate) fn render_output_bytes<R>(
     renderer: &mut R,
     space: &Space<WindowElement>,
     output: &Output,
@@ -629,10 +672,9 @@ pub(crate) fn render_and_copy<R>(
     border_radius: i32,
     border_active: Color32F,
     border_inactive: Color32F,
-    buffer: &WlBuffer,
     buffer_size: Size<i32, Physical>,
     region_loc: Point<i32, Physical>,
-) -> Result<(), String>
+) -> Result<Vec<u8>, String>
 where
     // See `service_pending_captures`'s doc comment for why the offscreen
     // target is a fixed `GlesTexture`.
@@ -746,6 +788,73 @@ where
     let bytes = renderer
         .map_texture(&mapping)
         .map_err(|_| "failed to map captured texture".to_string())?;
+    Ok(bytes.to_vec())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_and_copy<R>(
+    renderer: &mut R,
+    space: &Space<WindowElement>,
+    output: &Output,
+    lock_view: LockView<'_>,
+    pointer_location: Point<f64, Logical>,
+    pointer_image: Option<&MemoryRenderBuffer>,
+    pointer_element: &mut PointerElement,
+    dnd_icon: Option<&DndIcon>,
+    cursor_status: &mut CursorImageStatus,
+    scale: Scale<f64>,
+    // `ext_image_copy_capture_manager_v1`'s `paint_cursors` session option
+    // — `crate::screencopy`'s own `wlr-screencopy` callers always pass
+    // `true` (that protocol has no such option, cursor is always painted).
+    // `false` skips the `cursor_and_dnd_elements` call entirely rather than
+    // trying to keep the cursor out while still drawing a drag-and-drop
+    // icon — a capture that explicitly asked for no cursor chrome is a
+    // reasonable place to also skip the (rare, usually simultaneous) dnd
+    // icon, and it keeps this simple.
+    paint_cursor: bool,
+    rules: &[WindowRule],
+    borders: &[BorderRect],
+    border_width: i32,
+    border_radius: i32,
+    border_active: Color32F,
+    border_inactive: Color32F,
+    buffer: &WlBuffer,
+    buffer_size: Size<i32, Physical>,
+    region_loc: Point<i32, Physical>,
+) -> Result<(), String>
+where
+    // See `service_pending_captures`'s doc comment for why the offscreen
+    // target is a fixed `GlesTexture`.
+    R: Renderer
+        + ImportAll
+        + ImportMem
+        + crate::clip::ClipRenderer
+        + ExportMem
+        + Offscreen<GlesTexture>
+        + Bind<GlesTexture>,
+    R::TextureId: Send + Clone + 'static,
+{
+    let bytes = render_output_bytes(
+        renderer,
+        space,
+        output,
+        lock_view,
+        pointer_location,
+        pointer_image,
+        pointer_element,
+        dnd_icon,
+        cursor_status,
+        scale,
+        paint_cursor,
+        rules,
+        borders,
+        border_width,
+        border_radius,
+        border_active,
+        border_inactive,
+        buffer_size,
+        region_loc,
+    )?;
 
     shm::with_buffer_contents_mut(buffer, |ptr, len, data| {
         if data.format != wl_shm::Format::Argb8888

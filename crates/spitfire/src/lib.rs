@@ -23,6 +23,7 @@ pub mod layout;
 mod overview;
 pub mod render;
 pub mod screencopy;
+pub mod screenshot;
 pub mod shadow;
 pub mod shell;
 pub mod state;

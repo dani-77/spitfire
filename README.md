@@ -65,6 +65,12 @@ the window manager.
 - **Touchpad gestures** — bind 3-/4-finger swipes (left/right/up/down) to any action via
   `spitfire.gesture` in `config.lua`: switch workspace, cycle layout, toggle a
   scratchpad, whatever a keybinding could do.
+- **Built-in screenshots** — `spitfirectl screenshot screen | window | region`
+  captures the output, the focused window, or a region you drag on a dimmed screen
+  (Enter takes it, Escape cancels), saves a PNG in the Screenshots folder of your
+  pictures folder (`XDG_PICTURES_DIR`, so localized), copies it to the clipboard, and
+  prints the path. `--pointer` keeps the cursor in, `--path` picks the file. No grim,
+  slurp or wl-copy needed.
 - **Screenshots and screen-sharing** — both `wlr-screencopy-unstable-v1` (`grim` and
   friends) and the newer `ext-image-copy-capture-v1` are supported, so screen-sharing tools
   pick spitfire up automatically. Mark a window to stay off any capture entirely

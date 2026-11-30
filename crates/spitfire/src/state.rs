@@ -223,6 +223,9 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// Bumped whenever a background-band layer surface (a wallpaper)
     /// commits, so `crate::blur::LayerBlurCache` knows to re-blur it.
     pub backdrop_generation: u64,
+    /// spitfire's own screenshots and the region selection overlay. See
+    /// `crate::screenshot`.
+    pub screenshot_state: crate::screenshot::ScreenshotState,
     /// `spitfire.shadow`'s built nine-slice tiles. See `crate::shadow`.
     pub shadow_cache: crate::shadow::ShadowCache,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
@@ -427,7 +430,9 @@ impl<BackendData: Backend> DndGrabHandler for SpitfireState<BackendData> {
 }
 impl<BackendData: Backend> OutputHandler for SpitfireState<BackendData> {}
 impl<BackendData: Backend> SelectionHandler for SpitfireState<BackendData> {
-    type SelectionUserData = ();
+    /// `None` for selections offered on behalf of X11 clients; `Some` for
+    /// one spitfire offers itself (a screenshot's PNG, `crate::screenshot`).
+    type SelectionUserData = Option<std::sync::Arc<[u8]>>;
 
     #[cfg(feature = "xwayland")]
     fn new_selection(
@@ -443,15 +448,29 @@ impl<BackendData: Backend> SelectionHandler for SpitfireState<BackendData> {
         }
     }
 
-    #[cfg(feature = "xwayland")]
     fn send_selection(
         &mut self,
-        ty: SelectionTarget,
+        ty: smithay::wayland::selection::SelectionTarget,
         mime_type: String,
         fd: OwnedFd,
         _seat: Seat<Self>,
-        _user_data: &(),
+        user_data: &Self::SelectionUserData,
     ) {
+        // spitfire's own data (a screenshot): written from a thread, since
+        // the reading client may take its time.
+        if let Some(data) = user_data.clone() {
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let mut file = std::fs::File::from(fd);
+                if let Err(err) = file.write_all(&data) {
+                    tracing::warn!(%err, "could not send the clipboard contents");
+                }
+            });
+            return;
+        }
+        #[cfg(not(feature = "xwayland"))]
+        let _ = (ty, mime_type, fd);
+        #[cfg(feature = "xwayland")]
         if let Some(xwm) = self.xwm.as_mut() {
             if let Err(err) = xwm.send_selection(ty, mime_type, fd) {
                 warn!(?err, "Failed to send primary (X11 -> Wayland)");
@@ -958,6 +977,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             wlr_gamma_state,
             background_effect_state,
             backdrop_generation: 0,
+            screenshot_state: Default::default(),
             shadow_cache: Default::default(),
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,

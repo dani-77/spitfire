@@ -14,6 +14,16 @@ pub enum Request {
     SetLayout { mode: String },
     /// `spitfirectl overview` — same as `spitfire.workspace.toggle_overview()`.
     ToggleOverview,
+    /// `spitfirectl screenshot <screen|window|region> [--pointer] [--path P]`
+    /// — answered with `{"path": ...}` once the PNG is saved and on the
+    /// clipboard (for `region`, after the selection).
+    Screenshot {
+        kind: String,
+        #[serde(default)]
+        pointer: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
     /// `spitfirectl list-windows` — every window, on any workspace or
     /// minimized, with its workspace, focus/minimized state and (when
     /// shown) its geometry.

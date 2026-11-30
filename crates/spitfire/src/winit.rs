@@ -305,6 +305,11 @@ pub fn run_winit() {
             state.bar.tick();
             let bar_status_text = state.bar.status_text();
             let overview = state.overview_scene(&output);
+            // spitfire screenshot's region selection overlay, if up.
+            let select_elements = state.region_select_elements::<GlesRenderer>(
+                &output,
+                Scale::from(output.current_scale().fractional_scale()),
+            );
             let bar_mut = &mut state.bar;
 
             let backend = &mut state.backend_data.backend;
@@ -398,6 +403,7 @@ pub fn run_winit() {
                 // since it always sits on top with no occlusion-avoidance
                 // concerns. Hidden while locked: it must never show live
                 // clock/workspace info over the lock screen.
+                elements.extend(select_elements);
                 if !locked {
                     elements.extend(crate::bar::bar_elements::<GlesRenderer>(
                         &bar_config,
@@ -730,6 +736,7 @@ pub fn run_winit() {
             state.space.refresh();
             state.sync_foreign_toplevels();
             state.sync_wlr_foreign_toplevels();
+            state.finish_screenshots();
             state.popups.cleanup();
             display_handle.flush_clients().unwrap();
         }
