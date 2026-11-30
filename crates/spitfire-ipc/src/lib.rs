@@ -19,16 +19,69 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `$XDG_RUNTIME_DIR/spitfire.sock`, falling back to
-/// `/tmp/spitfire-$USER.sock` if `XDG_RUNTIME_DIR` isn't set.
+fn runtime_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Where a client should reach spitfire: `$SPITFIRE_SOCKET`, which every
+/// spitfire sets for the programs it starts (so a terminal or a shell in
+/// a session always reaches that session's spitfire, nested ones
+/// included), else the socket of the spitfire serving `$WAYLAND_DISPLAY`,
+/// else `$XDG_RUNTIME_DIR/spitfire.sock` (a link to the main
+/// session's socket), falling back to `/tmp/spitfire-$USER.sock` if
+/// `XDG_RUNTIME_DIR` isn't set.
 pub fn default_socket_path() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
-        if !dir.is_empty() {
-            return PathBuf::from(dir).join("spitfire.sock");
+    if let Some(path) = std::env::var_os("SPITFIRE_SOCKET").filter(|p| !p.is_empty()) {
+        return PathBuf::from(path);
+    }
+    // The spitfire serving the display this client would connect to.
+    if let Ok(display) = std::env::var("WAYLAND_DISPLAY") {
+        let path = instance_socket_path(&display);
+        if !display.is_empty() && path.exists() {
+            return path;
         }
+    }
+    legacy_socket_path()
+}
+
+/// `$XDG_RUNTIME_DIR/spitfire.sock` (or `/tmp/spitfire-$USER.sock`).
+pub fn legacy_socket_path() -> PathBuf {
+    if let Some(dir) = runtime_dir() {
+        return dir.join("spitfire.sock");
     }
     let user = std::env::var("USER").unwrap_or_else(|_| "unknown".into());
     std::env::temp_dir().join(format!("spitfire-{user}.sock"))
+}
+
+/// The socket of the spitfire serving the Wayland display
+/// `wayland_display`: `$XDG_RUNTIME_DIR/spitfire-wayland-1.sock`. One per
+/// instance, so a nested spitfire never takes the session's.
+pub fn instance_socket_path(wayland_display: &str) -> PathBuf {
+    let name = format!("spitfire-{wayland_display}.sock");
+    match runtime_dir() {
+        Some(dir) => dir.join(name),
+        None => std::env::temp_dir().join(name),
+    }
+}
+
+/// Points [`legacy_socket_path`] at `instance`, for clients that don't
+/// know `$SPITFIRE_SOCKET` (older spitfirectl, scripts run from elsewhere),
+/// unless another spitfire is already answering there: the first instance
+/// keeps it.
+pub fn link_legacy_socket(instance: &Path) -> io::Result<()> {
+    let legacy = legacy_socket_path();
+    if legacy == instance {
+        return Ok(());
+    }
+    if UnixStream::connect(&legacy).is_ok() {
+        return Ok(());
+    }
+    if legacy.symlink_metadata().is_ok() {
+        std::fs::remove_file(&legacy)?;
+    }
+    std::os::unix::fs::symlink(instance, &legacy)
 }
 
 /// Writes `msg` as one JSON line (used for both requests and responses —
@@ -114,10 +167,22 @@ mod tests {
         // SAFETY: this test only runs in this process; no other thread here
         // reads/writes XDG_RUNTIME_DIR concurrently.
         unsafe { std::env::set_var("XDG_RUNTIME_DIR", "/run/user/1000") };
+        unsafe { std::env::remove_var("SPITFIRE_SOCKET") };
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
         assert_eq!(
             default_socket_path(),
             PathBuf::from("/run/user/1000/spitfire.sock")
         );
+        assert_eq!(
+            instance_socket_path("wayland-2"),
+            PathBuf::from("/run/user/1000/spitfire-wayland-2.sock")
+        );
+        unsafe { std::env::set_var("SPITFIRE_SOCKET", "/run/user/1000/spitfire-wayland-2.sock") };
+        assert_eq!(
+            default_socket_path(),
+            PathBuf::from("/run/user/1000/spitfire-wayland-2.sock")
+        );
+        unsafe { std::env::remove_var("SPITFIRE_SOCKET") };
         unsafe { std::env::remove_var("XDG_RUNTIME_DIR") };
     }
 

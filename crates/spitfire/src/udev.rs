@@ -662,7 +662,7 @@ pub fn run_udev() {
         })
         .unwrap();
 
-    crate::ipc::start(&event_loop.handle());
+    crate::ipc::start(&event_loop.handle(), state.socket_name.as_deref(), true);
 
     // `start_xwayland` sets `state.xdisplay` (and this process's own
     // `DISPLAY`) synchronously before returning — no need to pump the event

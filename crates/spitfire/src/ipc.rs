@@ -25,8 +25,17 @@ use crate::{
 /// the whole compositor down with it.
 pub fn start<BackendData: Backend + 'static>(
     handle: &LoopHandle<'static, SpitfireState<BackendData>>,
+    wayland_display: Option<&str>,
+    link_legacy: bool,
 ) {
-    let path = spitfire_ipc::default_socket_path();
+    // One socket per instance, named after its Wayland display, so a
+    // nested spitfire never takes the session's. Programs spitfire starts
+    // find it through SPITFIRE_SOCKET; `spitfire.sock` points to the first
+    // live instance's, for everything else.
+    let path = match wayland_display {
+        Some(display) => spitfire_ipc::instance_socket_path(display),
+        None => spitfire_ipc::default_socket_path(),
+    };
     let listener = match spitfire_ipc::bind_listener(&path) {
         Ok(listener) => listener,
         Err(err) => {
@@ -35,6 +44,13 @@ pub fn start<BackendData: Backend + 'static>(
         }
     };
     info!(path = %path.display(), "Listening on control socket");
+    std::env::set_var("SPITFIRE_SOCKET", &path);
+    // Only a real session (not a nested window) claims spitfire.sock.
+    if link_legacy {
+        if let Err(err) = spitfire_ipc::link_legacy_socket(&path) {
+            warn!(%err, "could not point spitfire.sock at this instance's socket");
+        }
+    }
 
     let result = handle.insert_source(
         Generic::new(listener, Interest::READ, Mode::Level),

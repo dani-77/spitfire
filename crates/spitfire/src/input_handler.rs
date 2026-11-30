@@ -419,6 +419,10 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
         if let Some((_, display)) = self.xdisplay_env() {
             cmd.arg(format!("DISPLAY={display}"));
         }
+        // This instance's control socket, for D-Bus-activated apps too.
+        if let Some(socket) = std::env::var_os("SPITFIRE_SOCKET") {
+            cmd.arg(format!("SPITFIRE_SOCKET={}", socket.to_string_lossy()));
+        }
         // spitfire.environment, so D-Bus-activated apps get it too.
         for (name, value) in &self.config.environment {
             cmd.arg(format!("{name}={value}"));
