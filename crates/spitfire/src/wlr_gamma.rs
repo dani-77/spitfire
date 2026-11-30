@@ -8,8 +8,10 @@
 //! sets the CRTC's gamma; a nested winit window can't, so there every
 //! request gets `failed`). One client at a time per output, as the
 //! protocol requires: a second one gets `failed`. When a client lets go
-//! (destroys its control or disconnects), the output's original ramps are
-//! put back.
+//! (destroys its control or disconnects), the output goes back to neutral
+//! (linear) gamma — not to whatever it had before: the CRTC keeps its
+//! gamma across sessions, so that may be a previous session's night light.
+//! Each monitor also starts from neutral gamma when it appears.
 
 use std::os::unix::fs::FileExt;
 
