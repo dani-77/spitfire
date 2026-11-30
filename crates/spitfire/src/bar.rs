@@ -34,7 +34,7 @@ use smithay::{
         utils::CommitCounter,
         Color32F, Frame, ImportAll, ImportMem, Renderer,
     },
-    utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Transform},
+    utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 use std::time::{Duration, Instant};
 
@@ -1204,4 +1204,127 @@ mod notice_tests {
             "config.lua: odd failure"
         );
     }
+}
+
+/// The hotkey overlay (`spitfire.hotkeys()`, Niri's hotkey-overlay): the
+/// bindings config.lua gave a title, as two columns, key and title, in a
+/// panel in the middle of the output.
+#[derive(Debug, Default)]
+pub struct HotkeyOverlay {
+    pub shown: bool,
+    rect_cache: RectCache,
+    keys: GlyphBatch,
+    titles: GlyphBatch,
+}
+
+pub fn hotkey_elements<R>(
+    overlay: &mut HotkeyOverlay,
+    lines: &[(String, String)],
+    output_size: Size<i32, Logical>,
+    output_scale: Scale<f64>,
+) -> Vec<CustomRenderElements<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+{
+    let mut elements = Vec::new();
+    if !overlay.shown {
+        overlay.rect_cache.finish_frame();
+        return elements;
+    }
+    let glyph_h = 14;
+    let gap = 2;
+    let pad = 16;
+    let line_h = glyph_h + 10;
+    let heading = "HOTKEYS";
+    let empty = [(
+        String::new(),
+        "No binding has a title: spitfire.bind(mods, key, fn, \"Title\")".to_string(),
+    )];
+    let lines: &[(String, String)] = if lines.is_empty() { &empty } else { lines };
+    // As many rows as fit; the rest is left out.
+    let max_rows = ((output_size.h - 2 * pad - 2 * line_h) / line_h).max(1) as usize;
+    let shown = &lines[..lines.len().min(max_rows)];
+    let key_w = shown
+        .iter()
+        .map(|(k, _)| measure_text(&k.to_uppercase(), glyph_h, gap))
+        .max()
+        .unwrap_or(0);
+    let column_gap = if key_w > 0 { 24 } else { 0 };
+    let max_title = (output_size.w - 2 * pad - key_w - column_gap - 32).max(0);
+    let fit = |text: String| {
+        let mut text = text.to_uppercase();
+        if measure_text(&text, glyph_h, gap) > max_title {
+            while !text.is_empty() && measure_text(&format!("{text}..."), glyph_h, gap) > max_title
+            {
+                text.pop();
+            }
+            text.push_str("...");
+        }
+        text
+    };
+    let titles: Vec<String> = shown.iter().map(|(_, t)| fit(t.clone())).collect();
+    let title_w = titles
+        .iter()
+        .map(|t| measure_text(t, glyph_h, gap))
+        .max()
+        .unwrap_or(0)
+        .max(measure_text(heading, glyph_h, gap) - key_w - column_gap);
+    let width = 2 * pad + key_w + column_gap + title_w;
+    let height = 2 * pad + line_h * (shown.len() as i32 + 1);
+    let x = ((output_size.w - width) / 2).max(0);
+    let y = ((output_size.h - height) / 2).max(0);
+
+    let mut key_rects = Vec::new();
+    let mut title_rects = Vec::new();
+    draw_text(
+        &mut title_rects,
+        heading,
+        x + pad,
+        y + pad,
+        glyph_h,
+        gap,
+        output_scale,
+    );
+    for (i, ((key, _), title)) in shown.iter().zip(&titles).enumerate() {
+        let row_y = y + pad + line_h * (i as i32 + 1);
+        draw_text(
+            &mut key_rects,
+            &key.to_uppercase(),
+            x + pad,
+            row_y,
+            glyph_h,
+            gap,
+            output_scale,
+        );
+        draw_text(
+            &mut title_rects,
+            title,
+            x + pad + key_w + column_gap,
+            row_y,
+            glyph_h,
+            gap,
+            output_scale,
+        );
+    }
+    if let Some(e) = overlay
+        .keys
+        .element(key_rects, Color32F::new(0.62, 0.89, 0.87, 1.0))
+    {
+        elements.push(CustomRenderElements::GlyphBatch(e));
+    }
+    if let Some(e) = overlay
+        .titles
+        .element(title_rects, Color32F::new(1.0, 1.0, 1.0, 1.0))
+    {
+        elements.push(CustomRenderElements::GlyphBatch(e));
+    }
+    push_rect(
+        &mut elements,
+        &mut overlay.rect_cache,
+        Rectangle::new((x, y).into(), (width, height).into()),
+        Color32F::new(0.10, 0.12, 0.17, 1.0),
+        output_scale,
+    );
+    overlay.rect_cache.finish_frame();
+    elements
 }

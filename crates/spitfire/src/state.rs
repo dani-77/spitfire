@@ -235,6 +235,8 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// A quit is waiting for Enter (confirm) or Escape (cancel). See
     /// `SpitfireState::request_quit`.
     pub quit_pending: bool,
+    /// `spitfire.hotkeys()`'s overlay. See `crate::bar::HotkeyOverlay`.
+    pub hotkeys: crate::bar::HotkeyOverlay,
     /// `spitfire.shadow`'s built nine-slice tiles. See `crate::shadow`.
     pub shadow_cache: crate::shadow::ShadowCache,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
@@ -987,6 +989,7 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             notice: Default::default(),
             config_error,
             quit_pending: false,
+            hotkeys: Default::default(),
             shadow_cache: Default::default(),
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,

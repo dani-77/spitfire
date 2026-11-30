@@ -35,6 +35,9 @@ pub enum Command {
     /// `spitfire.window.close()` — closes whichever window has keyboard
     /// focus.
     WindowClose,
+    /// `spitfire.window.toggle_fullscreen()` — the focused window in or out
+    /// of fullscreen, as Niri's fullscreen-window.
+    WindowToggleFullscreen,
     /// `spitfire.window.focus_next()` — dwm-style MODKEY+j: moves keyboard
     /// focus to the next window in the active workspace's tiling order.
     WindowFocusNext,
@@ -67,6 +70,8 @@ pub enum Command {
         width_frac: Option<f64>,
         height_frac: Option<f64>,
     },
+    /// `spitfire.hotkeys()` — toggles the hotkey overlay.
+    ToggleHotkeys,
     /// `spitfire.quit()` — asks first (Enter confirms, Escape cancels),
     /// as Niri does, unless `spitfire.quit({ skip_confirmation = true })`.
     Quit { skip_confirmation: bool },

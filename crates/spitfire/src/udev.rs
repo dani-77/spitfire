@@ -1727,6 +1727,18 @@ impl SpitfireState<UdevData> {
                 width,
                 Scale::from(output.current_scale().fractional_scale()),
             ));
+            let size = self
+                .space
+                .output_geometry(&output)
+                .map(|g| g.size)
+                .unwrap_or_default();
+            let lines = self.config.hotkeys();
+            select_elements.extend(crate::bar::hotkey_elements(
+                &mut self.hotkeys,
+                &lines,
+                size,
+                Scale::from(output.current_scale().fractional_scale()),
+            ));
         }
 
         // No busy render loop to piggyback on here the way winit.rs does

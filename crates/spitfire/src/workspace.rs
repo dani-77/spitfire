@@ -552,6 +552,49 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         self.sync_ext_workspace_state();
     }
 
+    /// `spitfire.window.toggle_fullscreen()` — puts the focused window in or
+    /// out of fullscreen, through the same path a client's own request
+    /// (F11) takes.
+    pub fn toggle_fullscreen_focused(&mut self) {
+        let Some(KeyboardFocusTarget::Window(window)) =
+            self.seat.get_keyboard().and_then(|kb| kb.current_focus())
+        else {
+            return;
+        };
+        match window.underlying_surface() {
+            WindowSurface::Wayland(toplevel) => {
+                use smithay::{
+                    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+                    wayland::shell::xdg::XdgShellHandler,
+                };
+                let toplevel = toplevel.clone();
+                let fullscreen = toplevel.with_committed_state(|state| {
+                    state
+                        .is_some_and(|state| state.states.contains(xdg_toplevel::State::Fullscreen))
+                });
+                if fullscreen {
+                    XdgShellHandler::unfullscreen_request(self, toplevel);
+                } else {
+                    self.set_fullscreen(&toplevel, None);
+                    toplevel.send_configure();
+                }
+            }
+            #[cfg(feature = "xwayland")]
+            WindowSurface::X11(surface) => {
+                use smithay::xwayland::XwmHandler;
+                let surface = surface.clone();
+                let Some(id) = self.xwm.as_ref().map(|xwm| xwm.id()) else {
+                    return;
+                };
+                if surface.is_fullscreen() {
+                    XwmHandler::unfullscreen_request(self, id, surface);
+                } else {
+                    XwmHandler::fullscreen_request(self, id, surface);
+                }
+            }
+        }
+    }
+
     /// Closes `window` the way `close_focused_window` closes the focused
     /// one.
     pub fn close_window(&mut self, window: &WindowElement) {

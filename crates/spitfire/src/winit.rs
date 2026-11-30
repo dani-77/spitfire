@@ -326,6 +326,18 @@ pub fn run_winit() {
                     width,
                     Scale::from(output.current_scale().fractional_scale()),
                 ));
+                let size = state
+                    .space
+                    .output_geometry(&output)
+                    .map(|g| g.size)
+                    .unwrap_or_default();
+                let lines = state.config.hotkeys();
+                select_elements.extend(crate::bar::hotkey_elements::<GlesRenderer>(
+                    &mut state.hotkeys,
+                    &lines,
+                    size,
+                    Scale::from(output.current_scale().fractional_scale()),
+                ));
             }
             let bar_mut = &mut state.bar;
 

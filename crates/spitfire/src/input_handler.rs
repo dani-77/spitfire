@@ -88,6 +88,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
             KeyAction::OverviewStep(delta) => self.step_overview(delta),
             KeyAction::RegionSelectFinish(take) => self.region_select_finish(take),
             KeyAction::ConfirmQuit(confirmed) => self.finish_quit(confirmed),
+            KeyAction::CloseHotkeys => self.hotkeys.shown = false,
 
             KeyAction::TogglePreview => {
                 self.show_window_preview = !self.show_window_preview;
@@ -245,6 +246,14 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
 
             ConfigCommand::WindowClose => {
                 self.close_focused_window();
+            }
+
+            ConfigCommand::ToggleHotkeys => {
+                self.hotkeys.shown = !self.hotkeys.shown;
+            }
+
+            ConfigCommand::WindowToggleFullscreen => {
+                self.toggle_fullscreen_focused();
             }
 
             ConfigCommand::WindowFocusNext => {
@@ -604,6 +613,12 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                         // spitfire screenshot's region selection owns the
                         // keyboard while it's up: Enter takes the
                         // rectangle, Escape cancels, nothing else passes.
+                        // The hotkey overlay closes on any key, which
+                        // goes nowhere else, as in Niri.
+                        if cstate.hotkeys.shown {
+                            suppressed_keys.push(handle.raw_code());
+                            return FilterResult::Intercept(KeyAction::CloseHotkeys);
+                        }
                         // The quit confirmation owns the keyboard the
                         // same way.
                         if cstate.quit_pending {
@@ -1274,6 +1289,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                     | KeyAction::OverviewStep(_)
                     | KeyAction::RegionSelectFinish(_)
                     | KeyAction::ConfirmQuit(_)
+                    | KeyAction::CloseHotkeys
                     | KeyAction::TogglePreview
                     | KeyAction::ToggleDecorations
                     | KeyAction::LuaBind(_) => self.process_common_key_action(action),
@@ -1524,6 +1540,7 @@ impl SpitfireState<UdevData> {
                     | KeyAction::OverviewStep(_)
                     | KeyAction::RegionSelectFinish(_)
                     | KeyAction::ConfirmQuit(_)
+                    | KeyAction::CloseHotkeys
                     | KeyAction::TogglePreview
                     | KeyAction::ToggleDecorations
                     | KeyAction::LuaBind(_) => self.process_common_key_action(action),
@@ -2215,6 +2232,8 @@ enum KeyAction {
     RegionSelectFinish(bool),
     /// The quit confirmation: Enter (`true`) or Escape (`false`).
     ConfirmQuit(bool),
+    /// Any key while the hotkey overlay is up closes it.
+    CloseHotkeys,
     RotateOutput,
     ToggleTint,
     ToggleDecorations,
@@ -2292,6 +2311,7 @@ impl<BackendData: Backend> smithay::wayland::virtual_keyboard::VirtualKeyboardHa
                     | KeyAction::OverviewStep(_)
                     | KeyAction::RegionSelectFinish(_)
                     | KeyAction::ConfirmQuit(_)
+                    | KeyAction::CloseHotkeys
                     | KeyAction::TogglePreview
                     | KeyAction::ToggleDecorations
                     | KeyAction::LuaBind(_)) => self.process_common_key_action(action),

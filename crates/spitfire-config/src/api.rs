@@ -32,11 +32,18 @@ pub(crate) fn install(
 ) -> mlua::Result<()> {
     let spitfire = lua.create_table()?;
 
-    // spitfire.bind(mods, key, function)
+    // spitfire.bind(mods, key, function, title?) — `title` lists the
+    // binding in the hotkey overlay (spitfire.hotkeys()).
     {
         let binds = binds.clone();
         let bind_fn = lua.create_function(
-            move |lua, (mods, key, callback): (String, String, mlua::Function)| {
+            move |lua,
+                  (mods, key, callback, title): (
+                String,
+                String,
+                mlua::Function,
+                Option<String>,
+            )| {
                 let mods = Modifiers::parse(&mods);
                 let keysym = parse_keysym(&key);
                 let callback = lua.create_registry_value(callback)?;
@@ -44,11 +51,22 @@ pub(crate) fn install(
                     mods,
                     keysym,
                     callback,
+                    title: title.filter(|t| !t.is_empty()),
                 });
                 Ok(())
             },
         )?;
         spitfire.set("bind", bind_fn)?;
+    }
+
+    // spitfire.hotkeys() — shows (or hides) the hotkey overlay.
+    {
+        let commands = commands.clone();
+        let hotkeys_fn = lua.create_function(move |_, ()| {
+            commands.borrow_mut().push(Command::ToggleHotkeys);
+            Ok(())
+        })?;
+        spitfire.set("hotkeys", hotkeys_fn)?;
     }
 
     // spitfire.unbind(mods, key) — drops every bind registered so far for
@@ -279,6 +297,14 @@ pub(crate) fn install(
                 Ok(())
             })?;
             window_table.set("close", close_fn)?;
+        }
+        {
+            let commands = commands.clone();
+            let fullscreen_fn = lua.create_function(move |_, ()| {
+                commands.borrow_mut().push(Command::WindowToggleFullscreen);
+                Ok(())
+            })?;
+            window_table.set("toggle_fullscreen", fullscreen_fn)?;
         }
         {
             let commands = commands.clone();

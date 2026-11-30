@@ -485,6 +485,26 @@ impl Config {
     /// Finds the first bind whose modifiers and key match the event
     /// exactly — returns an index, not the `Bind` itself, so callers never
     /// need to see `mlua::RegistryKey`.
+    /// The bindings with a title, as (combo, title), for the hotkey
+    /// overlay — the one that wins for each combo (the first), in the
+    /// order config.lua made them.
+    pub fn hotkeys(&self) -> Vec<(String, String)> {
+        let binds = self.binds.borrow();
+        let mut seen = Vec::new();
+        let mut list = Vec::new();
+        for bind in binds.iter() {
+            let combo = bind.combo();
+            if seen.contains(&combo) {
+                continue;
+            }
+            seen.push(combo.clone());
+            if let Some(title) = &bind.title {
+                list.push((combo, title.clone()));
+            }
+        }
+        list
+    }
+
     pub fn find_bind(&self, mods: Modifiers, keysym: Keysym) -> Option<usize> {
         self.binds
             .borrow()
@@ -710,6 +730,21 @@ mod tests {
                 ("QT_QPA_PLATFORMTHEME".to_string(), "gtk3".to_string()),
                 ("TERMINAL".to_string(), "alacritty".to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn hotkeys_list_titled_bindings_once() {
+        let config = load_str(
+            r#"
+            spitfire.bind("Mod4", "t", function() end, "Open terminal")
+            spitfire.bind("Mod4+Shift", "q", function() end)
+            spitfire.bind("Mod4", "t", function() end, "Shadowed")
+            "#,
+        );
+        assert_eq!(
+            config.hotkeys(),
+            vec![("Super+t".to_string(), "Open terminal".to_string())]
         );
     }
 

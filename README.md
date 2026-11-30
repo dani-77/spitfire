@@ -68,6 +68,12 @@ the window manager.
 - **Touchpad gestures** — bind 3-/4-finger swipes (left/right/up/down) to any action via
   `spitfire.gesture` in `config.lua`: switch workspace, cycle layout, toggle a
   scratchpad, whatever a keybinding could do.
+- **Hotkey overlay**, niri-style — give a binding a title,
+  `spitfire.bind("Mod4", "t", fn, "Open a terminal")`, and `spitfire.hotkeys()` (bind
+  it to Mod4+Shift+slash, as niri does) lists every titled binding in a panel in the
+  middle of the screen; any key closes it.
+- **Fullscreen on demand** — `spitfire.window.toggle_fullscreen()` puts the focused
+  window in or out of fullscreen (niri's Mod+Shift+F), whether or not the app offers it.
 - **Quitting asks first** — `spitfire.quit()` and `spitfirectl quit` show "Quit spitfire?
   Enter to confirm, Escape to cancel" at the top of the screen, as niri does;
   `spitfire.quit({ skip_confirmation = true })` and `spitfirectl quit --skip-confirmation`

@@ -39,6 +39,12 @@ spitfire.anim = { enabled = true, duration = 150 } -- pop-in on open, tween on r
 --   ["HDMI-A-1"] = { mode = "2560x1440", position = { x = 1536, y = 0 }, transform = "normal" },
 -- }
 
+-- A fourth argument to spitfire.bind titles the binding for the hotkey
+-- overlay, which spitfire.hotkeys() shows (any key closes it):
+-- spitfire.bind("Mod4", "Return", function() spitfire.spawn("alacritty") end, "Open a terminal")
+-- spitfire.bind("Mod4+Shift", "slash", function() spitfire.hotkeys() end, "Show these hotkeys")
+-- spitfire.bind("Mod4+Shift", "f", function() spitfire.window.toggle_fullscreen() end, "Fullscreen")
+
 -- Variables every app spitfire starts inherits (and D-Bus-activated ones).
 -- spitfire.environment = {
 --   QT_QPA_PLATFORMTHEME = "gtk3",

@@ -312,7 +312,7 @@ impl<BackendData: Backend> XdgShellHandler for SpitfireState<BackendData> {
     fn fullscreen_request(
         &mut self,
         surface: ToplevelSurface,
-        mut wl_output: Option<wl_output::WlOutput>,
+        wl_output: Option<wl_output::WlOutput>,
     ) {
         if surface.with_committed_state(|state| {
             state.is_some_and(|state| {
@@ -321,52 +321,7 @@ impl<BackendData: Backend> XdgShellHandler for SpitfireState<BackendData> {
                     .contains(xdg_toplevel::WmCapabilities::Fullscreen)
             })
         }) {
-            // NOTE: This is only one part of the solution. We can set the
-            // location and configure size here, but the surface should be rendered fullscreen
-            // independently from its buffer size
-            let wl_surface = surface.wl_surface();
-
-            let output_geometry =
-                fullscreen_output_geometry(wl_surface, wl_output.as_ref(), &mut self.space);
-
-            if let Some(geometry) = output_geometry {
-                let output = wl_output
-                    .as_ref()
-                    .and_then(Output::from_resource)
-                    .unwrap_or_else(|| self.space.outputs().next().unwrap().clone());
-                let client = match self.display_handle.get_client(wl_surface.id()) {
-                    Ok(client) => client,
-                    Err(_) => return,
-                };
-                for output in output.client_outputs(&client) {
-                    wl_output = Some(output);
-                }
-                let window = self
-                    .space
-                    .elements()
-                    .find(|window| {
-                        window
-                            .wl_surface()
-                            .map(|s| &*s == wl_surface)
-                            .unwrap_or(false)
-                    })
-                    .unwrap();
-
-                surface.with_pending_state(|state| {
-                    state.states.set(xdg_toplevel::State::Fullscreen);
-                    state.size = Some(geometry.size);
-                    state.fullscreen_output = wl_output;
-                });
-                output
-                    .user_data()
-                    .insert_if_missing(FullscreenSurface::default);
-                output
-                    .user_data()
-                    .get::<FullscreenSurface>()
-                    .unwrap()
-                    .set(window.clone());
-                trace!("Fullscreening: {:?}", window);
-            }
+            self.set_fullscreen(&surface, wl_output);
         }
 
         // The protocol demands us to always reply with a configure,
@@ -719,4 +674,64 @@ fn handle_toplevel_commit(space: &mut Space<WindowElement>, surface: &WlSurface)
     }
 
     Some(())
+}
+
+impl<BackendData: Backend> SpitfireState<BackendData> {
+    /// Puts `surface` in fullscreen on `wl_output` (or the first output),
+    /// without the capability check a client's own request goes through:
+    /// `spitfire.window.toggle_fullscreen()` uses this directly, since
+    /// clients binding xdg_wm_base below version 5 never had capabilities
+    /// recorded. The caller sends the configure.
+    pub(crate) fn set_fullscreen(
+        &mut self,
+        surface: &ToplevelSurface,
+        mut wl_output: Option<wl_output::WlOutput>,
+    ) {
+        // NOTE: This is only one part of the solution. We can set the
+        // location and configure size here, but the surface should be rendered fullscreen
+        // independently from its buffer size
+        let wl_surface = surface.wl_surface();
+
+        let output_geometry =
+            fullscreen_output_geometry(wl_surface, wl_output.as_ref(), &mut self.space);
+
+        if let Some(geometry) = output_geometry {
+            let output = wl_output
+                .as_ref()
+                .and_then(Output::from_resource)
+                .unwrap_or_else(|| self.space.outputs().next().unwrap().clone());
+            let client = match self.display_handle.get_client(wl_surface.id()) {
+                Ok(client) => client,
+                Err(_) => return,
+            };
+            for output in output.client_outputs(&client) {
+                wl_output = Some(output);
+            }
+            let window = self
+                .space
+                .elements()
+                .find(|window| {
+                    window
+                        .wl_surface()
+                        .map(|s| &*s == wl_surface)
+                        .unwrap_or(false)
+                })
+                .unwrap();
+
+            surface.with_pending_state(|state| {
+                state.states.set(xdg_toplevel::State::Fullscreen);
+                state.size = Some(geometry.size);
+                state.fullscreen_output = wl_output;
+            });
+            output
+                .user_data()
+                .insert_if_missing(FullscreenSurface::default);
+            output
+                .user_data()
+                .get::<FullscreenSurface>()
+                .unwrap()
+                .set(window.clone());
+            trace!("Fullscreening: {:?}", window);
+        }
+    }
 }

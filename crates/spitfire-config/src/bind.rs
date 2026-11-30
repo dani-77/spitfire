@@ -43,6 +43,31 @@ pub struct Bind {
     pub mods: Modifiers,
     pub keysym: Keysym,
     pub(crate) callback: mlua::RegistryKey,
+    /// What the binding does, for the hotkey overlay (`spitfire.hotkeys()`)
+    /// — the optional fourth argument of `spitfire.bind`, as Niri's
+    /// `hotkey-overlay-title`. Bindings without one aren't listed.
+    pub title: Option<String>,
+}
+
+impl Bind {
+    /// `Super+Shift+Q`-style text for the overlay.
+    pub fn combo(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if self.mods.logo {
+            parts.push("Super".into());
+        }
+        if self.mods.ctrl {
+            parts.push("Ctrl".into());
+        }
+        if self.mods.alt {
+            parts.push("Alt".into());
+        }
+        if self.mods.shift {
+            parts.push("Shift".into());
+        }
+        parts.push(xkbcommon::xkb::keysym_get_name(self.keysym));
+        parts.join("+")
+    }
 }
 
 impl Bind {
