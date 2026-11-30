@@ -324,6 +324,8 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
         // autostart below, which the failed config may well have lost.
         if let Some(err) = self.config_error.clone() {
             self.report_config_error(&err, "starting with defaults");
+        } else {
+            self.report_unknown_settings();
         }
         for cmd in &self.config.autostart {
             info!(cmd, "Autostart (spitfire.autostart)");
@@ -361,6 +363,33 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
             info!("Quitting.");
             self.running.store(false, Ordering::SeqCst);
         }
+    }
+
+    /// Warns about settings config.lua set that spitfire doesn't know (a
+    /// typo such as `spitfire.anim.enabeld`): on screen, and the full list
+    /// as a desktop notification. Returns whether there were any.
+    fn report_unknown_settings(&mut self) -> bool {
+        let unknown = self.config.unknown_settings.clone();
+        let Some(first) = unknown.first() else {
+            return false;
+        };
+        let more = match unknown.len() {
+            1 => String::new(),
+            n => format!(" (and {} more)", n - 1),
+        };
+        self.notice.warn(
+            format!("config.lua: unknown setting {first}{more}"),
+            std::time::Duration::from_secs(10),
+        );
+        let _ = std::process::Command::new("notify-send")
+            .args(["-a", "spitfire", "spitfire: unknown settings in config.lua"])
+            .arg(format!(
+                "spitfire doesn't know these, so they do nothing (a typo?):\n{}",
+                unknown.join("\n")
+            ))
+            .envs(self.socket_name.clone().map(|v| ("WAYLAND_DISPLAY", v)))
+            .spawn();
+        true
     }
 
     /// Shows a config.lua error (see `crate::bar::Notice`) and sends it as
@@ -492,13 +521,7 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                     }
                     crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
                 }
-                if self.config_error.take().is_some() {
-                    self.notice.show(
-                        "config.lua loaded",
-                        false,
-                        std::time::Duration::from_secs(3),
-                    );
-                }
+                let recovered = self.config_error.take().is_some();
                 let environment_changed = new_config.environment != self.config.environment;
                 let outputs_changed = new_config.outputs != self.config.outputs;
                 self.config = new_config;
@@ -511,6 +534,15 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 }
                 self.arrange_tiling();
                 info!(path = %path.display(), "Config reloaded");
+                // Unknown settings (typos) are worth a warning on every
+                // reload; otherwise, after an error, say it's fine again.
+                if !self.report_unknown_settings() && recovered {
+                    self.notice.show(
+                        "config.lua loaded",
+                        false,
+                        std::time::Duration::from_secs(3),
+                    );
+                }
             }
             Err(err) => {
                 error!(path = %path.display(), %err, "Failed to reload config, keeping the previous one");

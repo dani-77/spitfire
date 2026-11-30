@@ -30,7 +30,9 @@ the window manager.
   keyboard layout, autostart apps, all in one place, reloaded live with a keypress. A
   mistake in it never goes unnoticed: spitfire shows the error and its line at the top
   of the screen (and sends it as a notification), starting with defaults or keeping
-  the previous config, and says so again once it loads.
+  the previous config, and says so again once it loads. A setting spitfire doesn't know
+  — a typo such as `spitfire.anim.enabeld` — gets an orange warning naming it, since
+  Lua itself would just accept it and nothing would change.
 - **Dynamic workspaces** — there's no fixed number to set up in advance; asking to jump
   to workspace 7 just creates it. Cycle relative to whichever one you're on with
   `spitfire.workspace.next()`/`.prev()` (capped at `spitfire.workspace.max`, default 9,

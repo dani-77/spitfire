@@ -13,6 +13,7 @@
 //! and applying each `Command` to the compositor.
 
 mod api;
+mod check;
 mod bind;
 mod command;
 mod gesture;
@@ -388,6 +389,10 @@ pub struct Config {
     pub shadow: ShadowConfig,
     /// `spitfire.scroller` — see `ScrollerConfig`.
     pub scroller: ScrollerConfig,
+    /// Settings config.lua set that spitfire doesn't know (typos such as
+    /// `spitfire.anim.enabeld`), as dotted names; spitfire warns about
+    /// them. See `check`.
+    pub unknown_settings: Vec<String>,
     /// `spitfire.outputs` — per-monitor settings. See `OutputSpec`.
     pub outputs: Vec<OutputSpec>,
     /// `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3", ... }` —
@@ -467,6 +472,7 @@ impl Config {
         let environment = api::read_environment(&lua);
         let outputs = api::read_outputs(&lua);
         let scroller = api::read_scroller(&lua);
+        let unknown_settings = check::unknown_settings(&lua);
         // Can't `Rc::try_unwrap` here: the `spitfire.autostart` closure kept
         // inside `lua` holds a live reference to this Rc for as long as
         // `lua` exists. `autostart` only ever gets filled in the script's
@@ -491,6 +497,7 @@ impl Config {
             blur,
             shadow,
             scroller,
+            unknown_settings,
             outputs,
             environment,
             workspace,
@@ -708,6 +715,33 @@ mod tests {
         assert_eq!(load_str("").blur.radius, 20);
         let config = load_str(r#"spitfire.blur = { radius = 8 }"#);
         assert_eq!(config.blur.radius, 8);
+    }
+
+    #[test]
+    fn unknown_settings_are_listed_known_ones_are_not() {
+        let config = load_str(
+            r##"
+            spitfire.ani = { enabled = true }
+            spitfire.anim = { enabeld = false, duration = 100 }
+            spitfire.gaps = { inner = 4 }
+            spitfire.shadow = { enable = true, offset = { x = 1, z = 2 },
+              layers = { { namespace = "x", colour = "#000000" } } }
+            spitfire.outputs = { ["eDP-1"] = { scale = 1, rotate = "90" } }
+            spitfire.environment = { ANYTHING = "goes" }
+            spitfire.bind("Mod4", "t", function() end)
+            "##,
+        );
+        assert_eq!(
+            config.unknown_settings,
+            vec![
+                "spitfire.ani".to_string(),
+                "spitfire.anim.enabeld".to_string(),
+                "spitfire.outputs[\"eDP-1\"].rotate".to_string(),
+                "spitfire.shadow.layers[1].colour".to_string(),
+                "spitfire.shadow.offset.z".to_string(),
+            ]
+        );
+        assert!(load_str("").unknown_settings.is_empty());
     }
 
     #[test]

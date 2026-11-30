@@ -1093,6 +1093,7 @@ mod tests {
 pub struct Notice {
     text: String,
     error: bool,
+    warning: bool,
     until: Option<std::time::Instant>,
     rect_cache: RectCache,
     batch: GlyphBatch,
@@ -1103,7 +1104,15 @@ impl Notice {
     pub fn show(&mut self, text: impl Into<String>, error: bool, duration: std::time::Duration) {
         self.text = text.into().to_uppercase();
         self.error = error;
+        self.warning = false;
         self.until = Some(std::time::Instant::now() + duration);
+    }
+
+    /// Like `show`, in the warning color (orange): something worth
+    /// fixing that didn't stop anything.
+    pub fn warn(&mut self, text: impl Into<String>, duration: std::time::Duration) {
+        self.show(text, false, duration);
+        self.warning = true;
     }
 
     /// Takes the notice down now.
@@ -1169,6 +1178,8 @@ where
     }
     let bg = if notice.error {
         Color32F::new(0.55, 0.12, 0.12, 1.0)
+    } else if notice.warning {
+        Color32F::new(0.62, 0.36, 0.05, 1.0)
     } else {
         Color32F::new(0.12, 0.40, 0.20, 1.0)
     };
