@@ -226,6 +226,12 @@ pub struct SpitfireState<BackendData: Backend + 'static> {
     /// spitfire's own screenshots and the region selection overlay. See
     /// `crate::screenshot`.
     pub screenshot_state: crate::screenshot::ScreenshotState,
+    /// The message spitfire shows itself at the top of the screen when
+    /// config.lua fails to load (see `crate::bar::Notice`).
+    pub notice: crate::bar::Notice,
+    /// The last config.lua error, while the loaded config is the defaults
+    /// or an older one because of it.
+    pub config_error: Option<String>,
     /// `spitfire.shadow`'s built nine-slice tiles. See `crate::shadow`.
     pub shadow_cache: crate::shadow::ShadowCache,
     /// `spitfire.rule({ blur = true })`'s compiled GLES blur shader —
@@ -905,8 +911,10 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         // Loaded before the keyboard below needs it (spitfire.keyboard =
         // { layout, variant, ... }).
         let config_path = spitfire_config::Config::default_path();
+        let mut config_error = None;
         let config = spitfire_config::Config::load(&config_path).unwrap_or_else(|err| {
             error!(path = %config_path.display(), %err, "error in Lua config, starting with defaults");
+            config_error = Some(err.to_string());
             // The path is already in mlua's error above; Config::load
             // reading from a nonexistent file never fails (it only warns),
             // so getting here only happens on a genuine Lua syntax/runtime
@@ -978,6 +986,8 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             background_effect_state,
             backdrop_generation: 0,
             screenshot_state: Default::default(),
+            notice: Default::default(),
+            config_error,
             shadow_cache: Default::default(),
             blur_state: crate::blur::BlurState::default(),
             display_handle: dh,

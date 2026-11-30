@@ -1710,10 +1710,24 @@ impl SpitfireState<UdevData> {
             &self.config.shadow.layers,
             &self.shadow_cache,
         );
-        let select_elements = self.region_select_elements(
+        let mut select_elements = self.region_select_elements(
             &output,
             Scale::from(output.current_scale().fractional_scale()),
         );
+        // The config.lua notice (`crate::bar::Notice`), on the first output
+        // only.
+        if self.space.outputs().next() == Some(&output) {
+            let width = self
+                .space
+                .output_geometry(&output)
+                .map(|g| g.size.w)
+                .unwrap_or(0);
+            select_elements.extend(crate::bar::notice_elements(
+                &mut self.notice,
+                width,
+                Scale::from(output.current_scale().fractional_scale()),
+            ));
+        }
 
         // No busy render loop to piggyback on here the way winit.rs does
         // (rendering is fully event/timer-driven under DRM/KMS) — so this

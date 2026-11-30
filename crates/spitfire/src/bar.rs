@@ -373,6 +373,23 @@ fn glyph_for(c: char) -> Option<Glyph> {
         ':' => [0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x00],
         '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04],
         '|' => [0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        '/' => [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10],
+        '~' => [0x00, 0x00, 0x08, 0x15, 0x02, 0x00, 0x00],
+        '=' => [0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00],
+        ',' => [0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08],
+        '(' => [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
+        ')' => [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
+        '[' => [0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E],
+        ']' => [0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E],
+        '<' => [0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02],
+        '>' => [0x08, 0x04, 0x02, 0x01, 0x02, 0x04, 0x08],
+        '\'' => [0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00],
+        '"' => [0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00],
+        '!' => [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
+        '?' => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04],
+        '#' => [0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A],
+        '{' => [0x06, 0x04, 0x04, 0x08, 0x04, 0x04, 0x06],
+        '}' => [0x0C, 0x04, 0x04, 0x02, 0x04, 0x04, 0x0C],
         _ => return None,
     })
 }
@@ -1051,5 +1068,135 @@ mod tests {
         let mut batch = GlyphBatch::default();
         let color = Color32F::new(1.0, 1.0, 1.0, 1.0);
         assert!(batch.element(fg_rects, color).is_some());
+    }
+}
+
+/// A short message spitfire shows on its own at the top of the screen, as
+/// Niri's config notification does: the config failed to load (spitfire
+/// is running on defaults, so nothing it would start — a notification
+/// daemon included — may be there to say so), or it loaded again after a
+/// failure. Drawn with the bar's bitmap font, so lowercase letters are
+/// shown as capitals and characters it has no glyph for are left out.
+#[derive(Debug, Default)]
+pub struct Notice {
+    text: String,
+    error: bool,
+    until: Option<std::time::Instant>,
+    rect_cache: RectCache,
+    batch: GlyphBatch,
+}
+
+impl Notice {
+    /// Shows `text` for `duration`, replacing whatever was showing.
+    pub fn show(&mut self, text: impl Into<String>, error: bool, duration: std::time::Duration) {
+        self.text = text.into().to_uppercase();
+        self.error = error;
+        self.until = Some(std::time::Instant::now() + duration);
+    }
+
+    fn visible(&self) -> bool {
+        self.until
+            .is_some_and(|until| std::time::Instant::now() < until)
+    }
+}
+
+/// The notice's render elements for an output `output_width` logical
+/// pixels wide: a strip centered near the top, text fitted to the width.
+/// Empty when nothing is showing.
+pub fn notice_elements<R>(
+    notice: &mut Notice,
+    output_width: i32,
+    output_scale: Scale<f64>,
+) -> Vec<CustomRenderElements<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+{
+    let mut elements = Vec::new();
+    if !notice.visible() || notice.text.is_empty() {
+        notice.rect_cache.finish_frame();
+        return elements;
+    }
+    let glyph_h = 14;
+    let gap = 2;
+    let pad = 10;
+    let max_text = (output_width - 4 * pad).max(0);
+    // Keep as much as fits, ending in "..." when cut.
+    let mut text = notice.text.clone();
+    if measure_text(&text, glyph_h, gap) > max_text {
+        while !text.is_empty() && measure_text(&format!("{text}..."), glyph_h, gap) > max_text {
+            text.pop();
+        }
+        text.push_str("...");
+    }
+    let text_w = measure_text(&text, glyph_h, gap);
+    let width = text_w + 2 * pad;
+    let height = glyph_h + 2 * pad;
+    let x = ((output_width - width) / 2).max(0);
+    let y = 48;
+
+    let mut rects = Vec::new();
+    draw_text(
+        &mut rects,
+        &text,
+        x + pad,
+        y + pad,
+        glyph_h,
+        gap,
+        output_scale,
+    );
+    if let Some(e) = notice
+        .batch
+        .element(rects, Color32F::new(1.0, 1.0, 1.0, 1.0))
+    {
+        elements.push(CustomRenderElements::GlyphBatch(e));
+    }
+    let bg = if notice.error {
+        Color32F::new(0.55, 0.12, 0.12, 1.0)
+    } else {
+        Color32F::new(0.12, 0.40, 0.20, 1.0)
+    };
+    push_rect(
+        &mut elements,
+        &mut notice.rect_cache,
+        Rectangle::new((x, y).into(), (width, height).into()),
+        bg,
+        output_scale,
+    );
+    notice.rect_cache.finish_frame();
+    elements
+}
+
+/// A one-line summary of a config.lua error for the notice: mlua reports
+/// errors as `... [string "/path/config.lua"]:12: message`, which becomes
+/// `config.lua line 12: message`.
+pub fn summarize_config_error(error: &str) -> String {
+    let first = error.lines().next().unwrap_or(error);
+    if let Some(i) = first.find("]:") {
+        let rest = &first[i + 2..];
+        if let Some((line, message)) = rest.split_once(':') {
+            if line.chars().all(|c| c.is_ascii_digit()) && !line.is_empty() {
+                return format!("config.lua line {line}:{message}");
+            }
+        }
+    }
+    format!("config.lua: {first}")
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::summarize_config_error;
+
+    #[test]
+    fn summarizes_mlua_errors_to_file_and_line() {
+        assert_eq!(
+            summarize_config_error(
+                "syntax error: [string \"/home/u/.config/spitfire/config.lua\"]:12: '=' expected near 'x'"
+            ),
+            "config.lua line 12: '=' expected near 'x'"
+        );
+        assert_eq!(
+            summarize_config_error("odd failure"),
+            "config.lua: odd failure"
+        );
     }
 }

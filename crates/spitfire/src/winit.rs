@@ -309,10 +309,24 @@ pub fn run_winit() {
             let bar_status_text = state.bar.status_text();
             let overview = state.overview_scene(&output);
             // spitfire screenshot's region selection overlay, if up.
-            let select_elements = state.region_select_elements::<GlesRenderer>(
+            let mut select_elements = state.region_select_elements::<GlesRenderer>(
                 &output,
                 Scale::from(output.current_scale().fractional_scale()),
             );
+            // The config.lua notice (`crate::bar::Notice`), on the first
+            // output only.
+            if state.space.outputs().next() == Some(&output) {
+                let width = state
+                    .space
+                    .output_geometry(&output)
+                    .map(|g| g.size.w)
+                    .unwrap_or(0);
+                select_elements.extend(crate::bar::notice_elements::<GlesRenderer>(
+                    &mut state.notice,
+                    width,
+                    Scale::from(output.current_scale().fractional_scale()),
+                ));
+            }
             let bar_mut = &mut state.bar;
 
             let backend = &mut state.backend_data.backend;

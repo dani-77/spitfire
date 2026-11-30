@@ -298,9 +298,15 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
     /// may still be finishing startup in the background at this point. A
     /// client connecting early just queues on the socket until Xwayland
     /// gets there, same as it would on any other lazily-starting X server.
-    pub fn spawn_autostart(&self) {
+    pub fn spawn_autostart(&mut self) {
         self.apply_environment();
         self.update_dbus_activation_environment();
+        // config.lua failed to load: say so on screen and, should a
+        // notification daemon be around, as a notification too. Before the
+        // autostart below, which the failed config may well have lost.
+        if let Some(err) = self.config_error.clone() {
+            self.report_config_error(&err, "starting with defaults");
+        }
         for cmd in &self.config.autostart {
             info!(cmd, "Autostart (spitfire.autostart)");
             if let Err(err) = std::process::Command::new("sh")
@@ -313,6 +319,29 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 error!(cmd, %err, "Failed to spawn autostart command");
             }
         }
+    }
+
+    /// Shows a config.lua error (see `crate::bar::Notice`) and sends it as
+    /// a desktop notification, which only reaches a notification daemon if
+    /// one is running or D-Bus-activatable.
+    fn report_config_error(&mut self, err: &str, consequence: &str) {
+        let summary = crate::bar::summarize_config_error(err);
+        self.notice.show(
+            format!("{summary} - {consequence}"),
+            true,
+            std::time::Duration::from_secs(15),
+        );
+        let _ = std::process::Command::new("notify-send")
+            .args([
+                "-u",
+                "critical",
+                "-a",
+                "spitfire",
+                "spitfire: config.lua error",
+            ])
+            .arg(format!("{err}\n\nspitfire is {consequence}."))
+            .envs(self.socket_name.clone().map(|v| ("WAYLAND_DISPLAY", v)))
+            .spawn();
     }
 
     /// `spitfire.environment`: sets those variables on spitfire itself, so
@@ -417,6 +446,13 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                     }
                     crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
                 }
+                if self.config_error.take().is_some() {
+                    self.notice.show(
+                        "config.lua loaded",
+                        false,
+                        std::time::Duration::from_secs(3),
+                    );
+                }
                 let environment_changed = new_config.environment != self.config.environment;
                 let outputs_changed = new_config.outputs != self.config.outputs;
                 self.config = new_config;
@@ -432,6 +468,9 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
             }
             Err(err) => {
                 error!(path = %path.display(), %err, "Failed to reload config, keeping the previous one");
+                let err = err.to_string();
+                self.report_config_error(&err, "keeping the previous config");
+                self.config_error = Some(err);
             }
         }
     }

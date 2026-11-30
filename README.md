@@ -23,7 +23,10 @@ the window manager.
   dwm), `floating`, `fibonacci` (spiral split), and `monocle` (one window at a time,
   full-screen).
 - **One config file** (`~/.config/spitfire/config.lua`) — keybindings, colors, gaps,
-  keyboard layout, autostart apps, all in one place, reloaded live with a keypress.
+  keyboard layout, autostart apps, all in one place, reloaded live with a keypress. A
+  mistake in it never goes unnoticed: spitfire shows the error and its line at the top
+  of the screen (and sends it as a notification), starting with defaults or keeping
+  the previous config, and says so again once it loads.
 - **Dynamic workspaces** — there's no fixed number to set up in advance; asking to jump
   to workspace 7 just creates it. Cycle relative to whichever one you're on with
   `spitfire.workspace.next()`/`.prev()` (capped at `spitfire.workspace.max`, default 9,
