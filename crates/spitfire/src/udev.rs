@@ -231,6 +231,40 @@ impl Backend for UdevData {
         }
     }
 
+    fn set_output_mode(&mut self, output: &Output, mode: WlMode) -> Result<(), String> {
+        let id = output
+            .user_data()
+            .get::<UdevOutputId>()
+            .ok_or("not a DRM output")?;
+        let (node, crtc) = (id.device_id, id.crtc);
+        let device = self
+            .backends
+            .get_mut(&node)
+            .ok_or("no DRM device for this output")?;
+        let render_node = device.render_node.unwrap_or(self.primary_gpu);
+        let surface = device.surfaces.get_mut(&crtc).ok_or("output not set up")?;
+        let drm_mode = surface
+            .modes
+            .iter()
+            .find(|m| WlMode::from(**m) == mode)
+            .copied()
+            .ok_or("the monitor doesn't offer that mode")?;
+        let mut renderer = self
+            .gpus
+            .single_renderer(&render_node)
+            .map_err(|err| format!("no renderer: {err}"))?;
+        surface
+            .drm_output
+            .use_mode::<_, OutputRenderElements<UdevRenderer<'_>, WindowRenderElement<UdevRenderer<'_>>>>(
+                drm_mode,
+                &mut renderer,
+                &DrmOutputRenderElements::default(),
+            )
+            .map_err(|err| format!("modeset failed: {err}"))?;
+        output.change_current_state(Some(mode), None, None, None);
+        Ok(())
+    }
+
     fn gamma_size(&self, output: &Output) -> Option<u32> {
         let id = output.user_data().get::<UdevOutputId>()?;
         let device = self.backends.get(&id.device_id)?;
@@ -766,6 +800,8 @@ pub type GbmDrmCompositor = DrmCompositor<
 
 struct SurfaceData {
     dh: DisplayHandle,
+    /// The connector's modes, for `set_output_mode` (`spitfire.outputs`).
+    modes: Vec<smithay::reexports::drm::control::Mode>,
     device_id: DrmNode,
     render_node: Option<DrmNode>,
     global: Option<GlobalId>,
@@ -1130,8 +1166,30 @@ impl SpitfireState<UdevData> {
                 .iter()
                 .position(|mode| mode.mode_type().contains(ModeTypeFlags::PREFERRED))
                 .unwrap_or(0);
+            let preferred = WlMode::from(connector.modes()[mode_id]);
 
-            let drm_mode = connector.modes()[mode_id];
+            // `spitfire.outputs`: the mode asked for, if the monitor has it,
+            // from the first modeset (`crate::outputs` handles the rest).
+            let wanted = self
+                .config
+                .outputs
+                .iter()
+                .find(|spec| spec.name == output_name)
+                .and_then(|spec| spec.mode)
+                .and_then(|spec| {
+                    let modes: Vec<WlMode> =
+                        connector.modes().iter().map(|m| WlMode::from(*m)).collect();
+                    crate::outputs::pick_mode(&modes, spec)
+                });
+            let drm_mode = wanted
+                .and_then(|w| {
+                    connector
+                        .modes()
+                        .iter()
+                        .find(|m| WlMode::from(**m) == w)
+                        .copied()
+                })
+                .unwrap_or(connector.modes()[mode_id]);
             let wl_mode = WlMode::from(drm_mode);
 
             let (phys_w, phys_h) = connector.size().unwrap_or((0, 0));
@@ -1152,7 +1210,10 @@ impl SpitfireState<UdevData> {
             });
             let position = (x, 0).into();
 
-            output.set_preferred(wl_mode);
+            for mode in connector.modes() {
+                output.add_mode(WlMode::from(*mode));
+            }
+            output.set_preferred(preferred);
             // `spitfire.output = { scale = ... }` — starting value, same
             // caveat as in winit.rs.
             output.change_current_state(
@@ -1246,6 +1307,7 @@ impl SpitfireState<UdevData> {
 
             let surface = SurfaceData {
                 dh: self.display_handle.clone(),
+                modes: connector.modes().to_vec(),
                 device_id: node,
                 render_node: device.render_node,
                 global: Some(global),
@@ -1263,6 +1325,9 @@ impl SpitfireState<UdevData> {
             };
 
             device.surfaces.insert(crtc, surface);
+
+            // `spitfire.outputs`: scale, transform and position.
+            self.apply_output_config(&output);
 
             // kick-off rendering
             self.handle.insert_idle(move |state| {

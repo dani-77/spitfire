@@ -17,7 +17,10 @@ fn usage() -> ! {
          \x20                        screen | window | region: save a PNG\n\
          \x20                        (~/Pictures/Screenshots) and copy it\n\
          \x20 list-windows           list every window as JSON\n\
-         \x20 list-outputs           list outputs as JSON\n\
+         \x20 list-outputs           list outputs (modes, scale, ...) as JSON\n\
+         \x20 output NAME [mode WxH[@Hz]] [scale S] [position X Y] [transform T]\n\
+         \x20                        change a monitor until the next reload\n\
+         \x20                        (T: normal 90 180 270 flipped flipped-90 ...)\n\
          \x20 list-workspaces        list workspaces as JSON\n"
     );
     std::process::exit(2);
@@ -74,6 +77,51 @@ fn main() {
         }
         Some("list-windows") => Request::ListWindows,
         Some("list-outputs") => Request::ListOutputs,
+        Some("output") => {
+            let Some(name) = args.next() else {
+                eprintln!("spitfirectl output: missing the output's name");
+                usage();
+            };
+            let (mut mode, mut scale, mut position, mut transform) = (None, None, None, None);
+            while let Some(key) = args.next() {
+                let mut value = || {
+                    args.next().unwrap_or_else(|| {
+                        eprintln!("spitfirectl output: '{key}' needs a value");
+                        usage();
+                    })
+                };
+                match key.as_str() {
+                    "mode" => mode = Some(value()),
+                    "scale" => {
+                        scale = Some(value().parse().unwrap_or_else(|_| {
+                            eprintln!("spitfirectl output: scale must be a number");
+                            usage();
+                        }))
+                    }
+                    "position" => {
+                        let x = value().parse().ok();
+                        let y = value().parse().ok();
+                        let (Some(x), Some(y)) = (x, y) else {
+                            eprintln!("spitfirectl output: position needs two whole numbers");
+                            usage();
+                        };
+                        position = Some((x, y));
+                    }
+                    "transform" => transform = Some(value()),
+                    other => {
+                        eprintln!("spitfirectl output: unknown setting '{other}'");
+                        usage();
+                    }
+                }
+            }
+            Request::SetOutput {
+                name,
+                mode,
+                scale,
+                position,
+                transform,
+            }
+        }
         Some("list-workspaces") => Request::ListWorkspaces,
         Some(other) => {
             eprintln!("spitfirectl: unknown command '{other}'");

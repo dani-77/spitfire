@@ -1674,4 +1674,13 @@ pub trait Backend {
     fn set_gamma(&mut self, _output: &Output, _ramps: Option<&[u16]>) -> Result<(), String> {
         Err("gamma can't be set on this backend".into())
     }
+    /// Switches `output` to `mode`, one of `output.modes()`. See
+    /// `crate::outputs`.
+    fn set_output_mode(
+        &mut self,
+        _output: &Output,
+        _mode: smithay::output::Mode,
+    ) -> Result<(), String> {
+        Err("this backend can't change display modes".into())
+    }
 }

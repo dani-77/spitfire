@@ -229,6 +229,80 @@ impl Default for OutputConfig {
     }
 }
 
+/// How a monitor's image is turned, as wl_output names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputTransform {
+    Normal,
+    Rotate90,
+    Rotate180,
+    Rotate270,
+    Flipped,
+    Flipped90,
+    Flipped180,
+    Flipped270,
+}
+
+impl OutputTransform {
+    /// `"normal"`, `"90"`, `"180"`, `"270"`, `"flipped"`, `"flipped-90"`,
+    /// `"flipped-180"`, `"flipped-270"`.
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "normal" => OutputTransform::Normal,
+            "90" => OutputTransform::Rotate90,
+            "180" => OutputTransform::Rotate180,
+            "270" => OutputTransform::Rotate270,
+            "flipped" => OutputTransform::Flipped,
+            "flipped-90" => OutputTransform::Flipped90,
+            "flipped-180" => OutputTransform::Flipped180,
+            "flipped-270" => OutputTransform::Flipped270,
+            _ => return None,
+        })
+    }
+}
+
+/// A display mode asked for by `spitfire.outputs`: `"1920x1080"` or
+/// `"1920x1080@60"` (refresh in Hz, matched to the nearest the monitor
+/// offers).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModeSpec {
+    pub width: i32,
+    pub height: i32,
+    pub refresh_hz: Option<f64>,
+}
+
+impl ModeSpec {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (size, refresh) = match text.split_once('@') {
+            Some((size, refresh)) => (size, Some(refresh.trim().parse::<f64>().ok()?)),
+            None => (text, None),
+        };
+        let (w, h) = size.trim().split_once('x')?;
+        Some(ModeSpec {
+            width: w.trim().parse().ok()?,
+            height: h.trim().parse().ok()?,
+            refresh_hz: refresh,
+        })
+    }
+}
+
+/// One monitor's settings from `spitfire.outputs`, by connector name
+/// (`eDP-1`, `HDMI-A-1`, ... as `spitfirectl list-outputs` shows them):
+///
+/// `spitfire.outputs = { ["eDP-1"] = { mode = "1920x1080@60", scale = 1.25,
+/// position = { x = 0, y = 0 }, transform = "normal" } }`
+///
+/// Anything left out keeps spitfire's default: the preferred mode,
+/// `spitfire.output.scale`, no transform, and the next place to the right
+/// of the monitors already there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputSpec {
+    pub name: String,
+    pub mode: Option<ModeSpec>,
+    pub scale: Option<f64>,
+    pub position: Option<(i32, i32)>,
+    pub transform: Option<OutputTransform>,
+}
+
 /// `spitfire.keyboard = { layout = "pt", variant = "", model = "", options = "", rules = "" }`.
 ///
 /// Same fields/meaning as `xkbcommon`'s `XkbConfig` (and `setxkbmap`'s
@@ -292,6 +366,8 @@ pub struct Config {
     pub anim: AnimConfig,
     pub blur: BlurConfig,
     pub shadow: ShadowConfig,
+    /// `spitfire.outputs` — per-monitor settings. See `OutputSpec`.
+    pub outputs: Vec<OutputSpec>,
     /// `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3", ... }` —
     /// variables spitfire sets on itself, so every client it starts
     /// inherits them (Niri's `environment {}`). Sorted by name.
@@ -367,6 +443,7 @@ impl Config {
             api::read_globals(&lua)?;
         let shadow = api::read_shadow(&lua);
         let environment = api::read_environment(&lua);
+        let outputs = api::read_outputs(&lua);
         // Can't `Rc::try_unwrap` here: the `spitfire.autostart` closure kept
         // inside `lua` holds a live reference to this Rc for as long as
         // `lua` exists. `autostart` only ever gets filled in the script's
@@ -390,6 +467,7 @@ impl Config {
             anim,
             blur,
             shadow,
+            outputs,
             environment,
             workspace,
             focus_follows_mouse,
@@ -586,6 +664,38 @@ mod tests {
         assert_eq!(load_str("").blur.radius, 20);
         let config = load_str(r#"spitfire.blur = { radius = 8 }"#);
         assert_eq!(config.blur.radius, 8);
+    }
+
+    #[test]
+    fn outputs_read_by_name() {
+        assert!(load_str("").outputs.is_empty());
+        let config = load_str(
+            r#"spitfire.outputs = {
+              ["eDP-1"] = { mode = "1920x1080@60", scale = 1.25, position = { x = 0, y = 0 }, transform = "90" },
+              ["HDMI-A-1"] = { mode = "2560x1440" },
+              ["DP-1"] = { mode = "bad", transform = "sideways" },
+            }"#,
+        );
+        let edp = config.outputs.iter().find(|o| o.name == "eDP-1").unwrap();
+        assert_eq!(
+            edp.mode,
+            Some(ModeSpec {
+                width: 1920,
+                height: 1080,
+                refresh_hz: Some(60.0)
+            })
+        );
+        assert_eq!(edp.scale, Some(1.25));
+        assert_eq!(edp.position, Some((0, 0)));
+        assert_eq!(edp.transform, Some(OutputTransform::Rotate90));
+        let hdmi = config
+            .outputs
+            .iter()
+            .find(|o| o.name == "HDMI-A-1")
+            .unwrap();
+        assert_eq!(hdmi.mode.unwrap().refresh_hz, None);
+        let dp = config.outputs.iter().find(|o| o.name == "DP-1").unwrap();
+        assert_eq!((dp.mode, dp.transform), (None, None));
     }
 
     #[test]

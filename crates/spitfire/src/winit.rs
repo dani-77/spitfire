@@ -230,6 +230,9 @@ pub fn run_winit() {
         None,
     );
     state.space.map_output(&output, (0, 0));
+    // `spitfire.outputs` (the nested window is called "winit"): scale and
+    // transform; its mode follows the window's size.
+    state.apply_output_config(&output);
     crate::ipc::start(&event_loop.handle());
 
     // `start_xwayland` sets `state.xdisplay` (and this process's own

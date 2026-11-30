@@ -29,6 +29,16 @@ spitfire.anim = { enabled = true, duration = 150 } -- pop-in on open, tween on r
 --   layers = { { namespace = "my-panel", radius = 12 } },
 -- }
 
+-- Per-monitor settings by connector name (spitfirectl list-outputs shows
+-- the names and the modes each monitor offers). Anything left out keeps
+-- the default: preferred mode, spitfire.output.scale, no rotation, placed
+-- to the right of the monitors already there. Not for the nested "winit"
+-- window, whose mode follows the window and whose transform must stay.
+-- spitfire.outputs = {
+--   ["eDP-1"] = { mode = "1920x1080@60", scale = 1.25, position = { x = 0, y = 0 } },
+--   ["HDMI-A-1"] = { mode = "2560x1440", position = { x = 1536, y = 0 }, transform = "normal" },
+-- }
+
 -- Variables every app spitfire starts inherits (and D-Bus-activated ones).
 -- spitfire.environment = {
 --   QT_QPA_PLATFORMTHEME = "gtk3",

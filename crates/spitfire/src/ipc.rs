@@ -216,21 +216,47 @@ fn handle_request<BackendData: Backend + 'static>(
             Response::ok_data(serde_json::Value::Array(windows))
         }
 
-        Request::ListOutputs => {
-            let outputs: Vec<_> = state
-                .space
-                .outputs()
-                .map(|output| {
-                    let geometry = state.space.output_geometry(output);
-                    serde_json::json!({
-                        "name": output.name(),
-                        "geometry": geometry.map(|g| serde_json::json!({
-                            "x": g.loc.x, "y": g.loc.y, "w": g.size.w, "h": g.size.h,
-                        })),
-                    })
-                })
-                .collect();
-            Response::ok_data(serde_json::Value::Array(outputs))
+        Request::ListOutputs => Response::ok_data(state.outputs_json()),
+
+        Request::SetOutput {
+            name,
+            mode,
+            scale,
+            position,
+            transform,
+        } => {
+            let Some(output) = state.space.outputs().find(|o| o.name() == name).cloned() else {
+                return Response::err(format!("no output called '{name}' (see list-outputs)"));
+            };
+            let mode = match mode.map(|m| spitfire_config::ModeSpec::parse(&m).ok_or(m)) {
+                Some(Err(m)) => {
+                    return Response::err(format!(
+                        "'{m}' isn't a mode like 1920x1080 or 1920x1080@60"
+                    ))
+                }
+                Some(Ok(m)) => Some(m),
+                None => None,
+            };
+            let transform =
+                match transform.map(|t| spitfire_config::OutputTransform::parse(&t).ok_or(t)) {
+                    Some(Err(t)) => return Response::err(format!("unknown transform '{t}'")),
+                    Some(Ok(t)) => Some(t),
+                    None => None,
+                };
+            if scale.is_some_and(|s| !(0.25..=8.0).contains(&s)) {
+                return Response::err("scale must be between 0.25 and 8");
+            }
+            let spec = spitfire_config::OutputSpec {
+                name,
+                mode,
+                scale,
+                position,
+                transform,
+            };
+            match state.apply_output_spec(&output, &spec) {
+                Ok(()) => Response::ok(),
+                Err(err) => Response::err(err),
+            }
         }
     }
 }

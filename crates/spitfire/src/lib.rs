@@ -20,6 +20,7 @@ pub mod idle;
 pub mod input_handler;
 pub mod ipc;
 pub mod layout;
+pub mod outputs;
 mod overview;
 pub mod render;
 pub mod screencopy;

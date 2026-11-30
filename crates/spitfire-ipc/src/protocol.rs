@@ -28,8 +28,23 @@ pub enum Request {
     /// minimized, with its workspace, focus/minimized state and (when
     /// shown) its geometry.
     ListWindows,
-    /// `spitfirectl list-outputs`.
+    /// `spitfirectl list-outputs` — each monitor's mode, scale, transform,
+    /// geometry and the modes it offers.
     ListOutputs,
+    /// `spitfirectl output NAME [mode WxH[@Hz]] [scale S] [position X Y]
+    /// [transform T]` — changes a monitor until the next reload (put it in
+    /// `spitfire.outputs` to keep it).
+    SetOutput {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scale: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        position: Option<(i32, i32)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transform: Option<String>,
+    },
     /// `spitfirectl workspace focus <n>` — 1-based, matching the Lua
     /// `spitfire.workspace.focus(n)` API.
     FocusWorkspace { index: usize },

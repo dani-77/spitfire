@@ -17,8 +17,8 @@ use crate::{
     gesture::{Gesture, GestureDirection},
     rule::WindowRule,
     wheel::{WheelBind, WheelDirection},
-    AnimConfig, BarConfig, BlurConfig, BorderConfig, KeyboardConfig, LayerShadow, OutputConfig,
-    ShadowConfig, ShadowSpec, WorkspaceConfig,
+    AnimConfig, BarConfig, BlurConfig, BorderConfig, KeyboardConfig, LayerShadow, ModeSpec,
+    OutputConfig, OutputSpec, OutputTransform, ShadowConfig, ShadowSpec, WorkspaceConfig,
 };
 
 pub(crate) fn install(
@@ -647,6 +647,72 @@ pub(crate) fn read_globals(
 /// `#RRGGBB` → `0x00RRGGBB`, and `#RRGGBBAA` → `0xTTRRGGBB` with
 /// `TT = 255 - AA`: the high byte holds *transparency*, so every plain
 /// `0xRRGGBB` color (and every existing default) stays fully opaque.
+/// `spitfire.outputs` — see `OutputSpec`. Invalid fields are left out,
+/// with a warning.
+pub(crate) fn read_outputs(lua: &Lua) -> Vec<OutputSpec> {
+    let Ok(spitfire) = lua.globals().get::<Table>("spitfire") else {
+        return Vec::new();
+    };
+    let Ok(t) = spitfire.get::<Table>("outputs") else {
+        return Vec::new();
+    };
+    let mut outputs = Vec::new();
+    for pair in t.pairs::<String, Table>() {
+        let Ok((name, o)) = pair else {
+            warn!("spitfire.outputs: entries must be [\"NAME\"] = {{ ... }}, skipping one");
+            continue;
+        };
+        let mode = o
+            .get::<Option<String>>("mode")
+            .ok()
+            .flatten()
+            .and_then(|m| {
+                let parsed = ModeSpec::parse(&m);
+                if parsed.is_none() {
+                    warn!(
+                        output = name,
+                        mode = m,
+                        "spitfire.outputs: mode must look like 1920x1080 or 1920x1080@60"
+                    );
+                }
+                parsed
+            });
+        let scale = o
+            .get::<Option<f64>>("scale")
+            .ok()
+            .flatten()
+            .filter(|s| (0.25..=8.0).contains(s));
+        let position = o
+            .get::<Table>("position")
+            .ok()
+            .and_then(|p| Some((p.get::<i32>("x").ok()?, p.get::<i32>("y").ok()?)));
+        let transform = o
+            .get::<Option<String>>("transform")
+            .ok()
+            .flatten()
+            .and_then(|t| {
+                let parsed = OutputTransform::parse(&t);
+                if parsed.is_none() {
+                    warn!(
+                        output = name,
+                        transform = t,
+                        "spitfire.outputs: unknown transform"
+                    );
+                }
+                parsed
+            });
+        outputs.push(OutputSpec {
+            name,
+            mode,
+            scale,
+            position,
+            transform,
+        });
+    }
+    outputs.sort_by(|a, b| a.name.cmp(&b.name));
+    outputs
+}
+
 /// `spitfire.environment` — see `Config::environment`. Entries whose name
 /// or value isn't a string are skipped, with a warning, as are names that
 /// can't be environment variables (empty, or containing `=` or NUL).

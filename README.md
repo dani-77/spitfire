@@ -83,6 +83,12 @@ the window manager.
 - **Session environment** — `spitfire.environment = { QT_QPA_PLATFORMTHEME = "gtk3" }`
   sets variables on spitfire itself, so every app it starts inherits them (niri's
   `environment {}`); D-Bus-activated apps get them too.
+- **Per-monitor settings**, niri-style — `spitfire.outputs = { ["eDP-1"] = { mode =
+  "1920x1080@60", scale = 1.25, position = { x = 0, y = 0 }, transform = "90" } }` sets
+  each monitor's mode, scale, place and rotation by connector name, applied when it
+  appears and on every reload. `spitfirectl list-outputs` shows each monitor's
+  settings and the modes it offers, and `spitfirectl output eDP-1 scale 1.5` (or
+  `mode`, `position`, `transform`) changes one until the next reload.
 - **Output scale**, niri-style — set a starting value in `config.lua`, or rescale live
   at any time with `Mod+Shift+P`/`M`.
 - **Scratchpad windows** — a single hidden slot for whatever's focused, or a named,

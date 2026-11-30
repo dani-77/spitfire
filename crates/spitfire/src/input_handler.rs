@@ -418,7 +418,11 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                     crate::shell::fixup_positions(&mut self.space, self.pointer.current_location());
                 }
                 let environment_changed = new_config.environment != self.config.environment;
+                let outputs_changed = new_config.outputs != self.config.outputs;
                 self.config = new_config;
+                if outputs_changed {
+                    self.apply_outputs_config();
+                }
                 if environment_changed {
                     self.apply_environment();
                     self.update_dbus_activation_environment();
@@ -2105,36 +2109,12 @@ impl SpitfireState<UdevData> {
         handle.cancel(self);
     }
 
+    /// Keeps the pointer on an output: onto the nearest one if it left
+    /// them all, just short of the right and bottom edges (outputs are
+    /// half-open rectangles), whatever the monitor layout. See
+    /// `crate::outputs::clamp_to_outputs`.
     fn clamp_coords(&self, pos: Point<f64, Logical>) -> Point<f64, Logical> {
-        if self.space.outputs().next().is_none() {
-            return pos;
-        }
-
-        let (pos_x, pos_y) = pos.into();
-        let max_x = self.space.outputs().fold(0, |acc, o| {
-            acc + self.space.output_geometry(o).unwrap().size.w
-        });
-        // Outputs are half-open rectangles ([0, width)): clamping to the
-        // width itself would leave a pointer pushed against the right or
-        // bottom edge just outside every output, where no surface (a panel
-        // or hot corner at that edge) can get it, and where the output
-        // lookup for the y clamp below fails too. So stop just short of it.
-        let clamped_x = pos_x.clamp(0.0, (max_x as f64).next_down().max(0.0));
-        let max_y = self
-            .space
-            .outputs()
-            .find(|o| {
-                let geo = self.space.output_geometry(o).unwrap();
-                geo.contains((clamped_x as i32, 0))
-            })
-            .map(|o| self.space.output_geometry(o).unwrap().size.h);
-
-        if let Some(max_y) = max_y {
-            let clamped_y = pos_y.clamp(0.0, (max_y as f64).next_down().max(0.0));
-            (clamped_x, clamped_y).into()
-        } else {
-            (clamped_x, pos_y).into()
-        }
+        self.clamp_to_outputs(pos)
     }
 }
 
