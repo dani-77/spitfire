@@ -643,35 +643,30 @@ impl<BackendData: Backend> XdgActivationHandler for SpitfireState<BackendData> {
         token_data: XdgActivationTokenData,
         surface: WlSurface,
     ) {
-        // A window on a workspace that isn't shown can't be raised into
-        // view; mark it urgent instead (bars show its workspace in red), as
-        // wasp and whiplash do. It never moves focus or switches workspace.
-        let active = self.workspaces.active_index();
-        let elsewhere = self.workspaces.iter().enumerate().find_map(|(idx, ws)| {
-            ws.tiling
-                .windows()
-                .iter()
-                .find(|w| w.wl_surface().map(|s| *s == surface).unwrap_or(false))
-                .filter(|_| idx != active)
-                .cloned()
-        });
-        if let Some(window) = elsewhere {
-            if !self.ext_workspace_state.urgent.contains(&window) {
-                self.ext_workspace_state.urgent.push(window);
-                self.sync_ext_workspace_state();
-            }
+        // A fresh token comes from something the user just did (clicked a
+        // notification, a link in another app): bring the window to the
+        // front and focus it, switching to its workspace if needed (or
+        // restoring it if minimized), as Niri does. A stale one only marks
+        // the window's workspace urgent (bars show it in red), as wasp and
+        // whiplash do, so an app can't steal focus long after the fact.
+        let window = self
+            .workspaces
+            .iter()
+            .flat_map(|ws| ws.tiling.windows().iter())
+            .chain(self.minimized.iter().map(|(w, _)| w))
+            .find(|w| w.wl_surface().map(|s| *s == surface).unwrap_or(false))
+            .cloned();
+        let Some(window) = window else {
+            return;
+        };
+        if token_data.timestamp.elapsed().as_secs() < 10 {
+            self.activate_window(&window);
             return;
         }
-        if token_data.timestamp.elapsed().as_secs() < 10 {
-            // Just grant the wish
-            let w = self
-                .space
-                .elements()
-                .find(|window| window.wl_surface().map(|s| *s == surface).unwrap_or(false))
-                .cloned();
-            if let Some(window) = w {
-                self.space.raise_element(&window, true);
-            }
+        let shown = self.workspaces.active().tiling.windows().contains(&window);
+        if !shown && !self.ext_workspace_state.urgent.contains(&window) {
+            self.ext_workspace_state.urgent.push(window);
+            self.sync_ext_workspace_state();
         }
     }
 }
