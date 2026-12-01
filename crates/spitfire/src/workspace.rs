@@ -597,10 +597,40 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         }
     }
 
+    /// `spitfire.window.maximize_column()` — the focused window's column to
+    /// the full usable width, and on the next call back to the width it had
+    /// before, as Niri's maximize-column. A column already at full width
+    /// with nothing to go back to (a preset of 1.0) goes back to
+    /// `spitfire.scroller.default_width`.
+    pub fn toggle_maximize_focused_column(&mut self) {
+        let Some(window) = self.focused_window() else {
+            return;
+        };
+        let default = self.config.scroller.default_width;
+        let current = crate::layout::column_width(&window, default);
+        let saved = window
+            .user_data()
+            .get_or_insert(crate::layout::WidthBeforeMaximize::default);
+        let restore = saved.0.take();
+        if current >= 0.999 {
+            self.set_column_width(&window, restore.unwrap_or(default));
+        } else {
+            self.set_column_width(&window, 1.0);
+            if let Some(saved) = window.user_data().get::<crate::layout::WidthBeforeMaximize>() {
+                saved.0.set(Some(current));
+            }
+        }
+    }
+
     fn set_column_width(&mut self, window: &WindowElement, width: f64) {
         crate::layout::column_width(window, width);
         if let Some(cell) = window.user_data().get::<crate::layout::ColumnWidth>() {
             cell.0.set(width);
+        }
+        // Any width change other than maximize_column's own forgets the
+        // width a maximized column would go back to.
+        if let Some(saved) = window.user_data().get::<crate::layout::WidthBeforeMaximize>() {
+            saved.0.set(None);
         }
         self.arrange_tiling();
     }

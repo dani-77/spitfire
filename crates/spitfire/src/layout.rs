@@ -43,6 +43,11 @@ pub struct TilingLayout {
 #[derive(Debug)]
 pub struct ColumnWidth(pub std::cell::Cell<f64>);
 
+/// The column width `spitfire.window.maximize_column()` goes back to, set
+/// while the column is maximized by it.
+#[derive(Debug, Default)]
+pub struct WidthBeforeMaximize(pub std::cell::Cell<Option<f64>>);
+
 /// `window`'s column width, `default` if it never had one.
 pub fn column_width(window: &WindowElement, default: f64) -> f64 {
     window
@@ -187,7 +192,20 @@ impl TilingLayout {
             return;
         };
 
+        // The output's fullscreen window keeps its slot in the layout (so the
+        // others don't reflow under it) but is never configured or moved
+        // here: `set_fullscreen` sized it to the whole output, and since
+        // this runs every frame, resizing it to its tile slot would shrink it
+        // back by every exclusive zone (a bar, a dock), leaving a black strip
+        // where the render path (which hides the top layer) shows nothing.
+        let fullscreen = output
+            .user_data()
+            .get::<FullscreenSurface>()
+            .and_then(FullscreenSurface::get);
         for (window, rect) in placements {
+            if fullscreen.as_ref() == Some(&window) {
+                continue;
+            }
             // A server-side-decorated window's on-screen footprint is its
             // content size *plus* HEADER_BAR_HEIGHT — see
             // shell/element.rs's AsRenderElements impl, which grows the

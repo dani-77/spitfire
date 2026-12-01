@@ -24,7 +24,9 @@ the window manager.
   full-screen), and `scroller` — niri's scrolling "paper" layout: every window a
   full-height column on a strip that scrolls to keep the focused one in view, new
   windows opening right after the focused one. `spitfire.window.cycle_width()` steps a
-  column through `spitfire.scroller.widths` (niri's Mod+R), and
+  column through `spitfire.scroller.widths` (niri's Mod+R),
+  `spitfire.window.maximize_column()` toggles it between full width and its previous
+  width (niri's Mod+F), and
   `spitfire.scroller.default_width` sets a new column's width. Every workspace starts in
   `spitfire.layout.default` (`"tile"` unless set; `"paper"` for a niri-like desktop).
 - **One config file** (`~/.config/spitfire/config.lua`) — keybindings, colors, gaps,

@@ -47,9 +47,12 @@ spitfire.anim = { enabled = true, duration = 150 } -- pop-in on open, tween on r
 
 -- The scrolling ("paper") layout, spitfire.layout.set("scroller"): each
 -- window a column of default_width (a fraction of the usable width);
--- cycle_width() steps the focused one through widths, as niri's Mod+R.
+-- cycle_width() steps the focused one through widths, as niri's Mod+R;
+-- maximize_column() toggles it between full width and the width it had, as
+-- niri's Mod+F.
 -- spitfire.scroller = { default_width = 0.5, widths = { 1/3, 1/2, 2/3 } }
 -- spitfire.bind("Mod4", "r", function() spitfire.window.cycle_width() end, "Column width")
+-- spitfire.bind("Mod4", "f", function() spitfire.window.maximize_column() end, "Maximize column")
 
 -- Variables every app spitfire starts inherits (and D-Bus-activated ones).
 -- spitfire.environment = {

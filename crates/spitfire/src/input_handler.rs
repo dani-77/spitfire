@@ -264,6 +264,10 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 self.set_focused_column_width(width);
             }
 
+            ConfigCommand::WindowMaximizeColumn => {
+                self.toggle_maximize_focused_column();
+            }
+
             ConfigCommand::WindowFocusNext => {
                 self.cycle_window_focus(true);
             }

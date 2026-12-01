@@ -45,6 +45,10 @@ pub enum Command {
     /// `spitfire.window.set_width(fraction)` — the focused window's column
     /// width in the scrolling layout.
     WindowSetWidth(f64),
+    /// `spitfire.window.maximize_column()` — the focused window's column, in
+    /// the scrolling layout, to the full usable width, or back to the width
+    /// it had before (Niri's maximize-column).
+    WindowMaximizeColumn,
     /// `spitfire.window.focus_next()` — dwm-style MODKEY+j: moves keyboard
     /// focus to the next window in the active workspace's tiling order.
     WindowFocusNext,

@@ -325,6 +325,14 @@ pub(crate) fn install(
         }
         {
             let commands = commands.clone();
+            let maximize_column_fn = lua.create_function(move |_, ()| {
+                commands.borrow_mut().push(Command::WindowMaximizeColumn);
+                Ok(())
+            })?;
+            window_table.set("maximize_column", maximize_column_fn)?;
+        }
+        {
+            let commands = commands.clone();
             let focus_next_fn = lua.create_function(move |_, ()| {
                 commands.borrow_mut().push(Command::WindowFocusNext);
                 Ok(())
