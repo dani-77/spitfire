@@ -1682,7 +1682,7 @@ dependencies = [
 
 [[package]]
 name = "spitfire"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "bitflags 2.13.1",
  "libc",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "spitfire-config"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "mlua",
  "spitfire-layout",
@@ -1714,7 +1714,7 @@ dependencies = [
 
 [[package]]
 name = "spitfire-ipc"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1722,7 +1722,7 @@ dependencies = [
 
 [[package]]
 name = "spitfire-layout"
-version = "0.10.0"
+version = "0.10.1"
 
 [[package]]
 name = "syn"
