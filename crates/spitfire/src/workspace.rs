@@ -150,7 +150,12 @@ impl Default for WorkspaceSet {
         let default_gaps = Gaps::default();
         let default_mode = LayoutMode::Tile;
         WorkspaceSet {
-            workspaces: vec![Workspace::new(WorkspaceId(0), "1", default_gaps, default_mode)],
+            workspaces: vec![Workspace::new(
+                WorkspaceId(0),
+                "1",
+                default_gaps,
+                default_mode,
+            )],
             active: 0,
             next_id: 1,
             default_gaps,
@@ -219,8 +224,12 @@ impl WorkspaceSet {
         while self.workspaces.len() <= idx {
             let n = self.workspaces.len() + 1;
             let id = self.alloc_id();
-            self.workspaces
-                .push(Workspace::new(id, n.to_string(), self.default_gaps, self.default_mode));
+            self.workspaces.push(Workspace::new(
+                id,
+                n.to_string(),
+                self.default_gaps,
+                self.default_mode,
+            ));
         }
     }
 
@@ -244,8 +253,12 @@ impl WorkspaceSet {
         let idx = self.workspaces.len();
         let name = name.unwrap_or_else(|| (idx + 1).to_string());
         let id = self.alloc_id();
-        self.workspaces
-            .push(Workspace::new(id, name, self.default_gaps, self.default_mode));
+        self.workspaces.push(Workspace::new(
+            id,
+            name,
+            self.default_gaps,
+            self.default_mode,
+        ));
         idx
     }
 
@@ -616,7 +629,10 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
             self.set_column_width(&window, restore.unwrap_or(default));
         } else {
             self.set_column_width(&window, 1.0);
-            if let Some(saved) = window.user_data().get::<crate::layout::WidthBeforeMaximize>() {
+            if let Some(saved) = window
+                .user_data()
+                .get::<crate::layout::WidthBeforeMaximize>()
+            {
                 saved.0.set(Some(current));
             }
         }
@@ -629,7 +645,10 @@ impl<BackendData: Backend + 'static> SpitfireState<BackendData> {
         }
         // Any width change other than maximize_column's own forgets the
         // width a maximized column would go back to.
-        if let Some(saved) = window.user_data().get::<crate::layout::WidthBeforeMaximize>() {
+        if let Some(saved) = window
+            .user_data()
+            .get::<crate::layout::WidthBeforeMaximize>()
+        {
             saved.0.set(None);
         }
         self.arrange_tiling();

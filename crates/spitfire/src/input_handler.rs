@@ -495,7 +495,8 @@ impl<BackendData: Backend> SpitfireState<BackendData> {
                 // created afterward too (see WorkspaceSet::apply_gaps).
                 self.workspaces.apply_gaps(new_config.gaps);
                 if new_config.default_layout != self.config.default_layout {
-                    self.workspaces.apply_default_layout(new_config.default_layout);
+                    self.workspaces
+                        .apply_default_layout(new_config.default_layout);
                 }
                 if let Some(keyboard) = self.seat.get_keyboard() {
                     if let Err(err) = keyboard

@@ -13,8 +13,8 @@
 //! and applying each `Command` to the compositor.
 
 mod api;
-mod check;
 mod bind;
+mod check;
 mod command;
 mod gesture;
 mod rule;

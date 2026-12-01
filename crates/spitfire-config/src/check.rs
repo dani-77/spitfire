@@ -54,7 +54,10 @@ const SPITFIRE: Shape = Fields(&[
     ("reload", Any),
     ("hotkeys", Any),
     ("rule", Any),
-    ("layout", Fields(&[("set", Any), ("cycle", Any), ("default", Any)])),
+    (
+        "layout",
+        Fields(&[("set", Any), ("cycle", Any), ("default", Any)]),
+    ),
     ("mfact", Any),
     ("nmaster", Any),
     ("window", Any),
@@ -64,7 +67,12 @@ const SPITFIRE: Shape = Fields(&[
     ("gaps", Fields(&[("inner", Any), ("outer", Any)])),
     (
         "border",
-        Fields(&[("width", Any), ("active", Any), ("inactive", Any), ("radius", Any)]),
+        Fields(&[
+            ("width", Any),
+            ("active", Any),
+            ("inactive", Any),
+            ("radius", Any),
+        ]),
     ),
     (
         "bar",
@@ -105,7 +113,10 @@ const SPITFIRE: Shape = Fields(&[
             ("layers", Each(&LAYER_SHADOW)),
         ]),
     ),
-    ("scroller", Fields(&[("default_width", Any), ("widths", Any)])),
+    (
+        "scroller",
+        Fields(&[("default_width", Any), ("widths", Any)]),
+    ),
     ("environment", Any),
     ("focus_follows_mouse", Any),
     ("snap", Any),
